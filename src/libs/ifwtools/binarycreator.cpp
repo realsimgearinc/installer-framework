@@ -1,30 +1,7 @@
-/**************************************************************************
-**
-** Copyright (C) 2022 The Qt Company Ltd.
-** Contact: https://www.qt.io/licensing/
-**
-** This file is part of the Qt Installer Framework.
-**
-** $QT_BEGIN_LICENSE:GPL-EXCEPT$
-** Commercial License Usage
-** Licensees holding valid commercial Qt licenses may use this file in
-** accordance with the commercial license agreement provided with the
-** Software or, alternatively, in accordance with the terms contained in
-** a written agreement between you and The Qt Company. For licensing terms
-** and conditions see https://www.qt.io/terms-conditions. For further
-** information use the contact form at https://www.qt.io/contact-us.
-**
-** GNU General Public License Usage
-** Alternatively, this file may be used under the terms of the GNU
-** General Public License version 3 as published by the Free Software
-** Foundation with exceptions as appearing in the file LICENSE.GPL3-EXCEPT
-** included in the packaging of this file. Please review the following
-** information to ensure the GNU General Public License requirements will
-** be met: https://www.gnu.org/licenses/gpl-3.0.html.
-**
-** $QT_END_LICENSE$
-**
-**************************************************************************/
+/* Copyright (C) 2026 The Qt Company Ltd.
+ *
+ * SPDX-License-Identifier: LicenseRef-Qt-Commercial OR GPL-3.0-only WITH Qt-GPL-exception-1.0
+*/
 
 #include "binarycreator.h"
 
@@ -584,13 +561,17 @@ QList<QSharedPointer<QInstaller::Resource> > createBinaryResourceFiles(const QSt
     return result;
 }
 
-void QInstallerTools::copyConfigData(const QString &configFile, const QString &targetDir)
+void QInstallerTools::copyConfigData(const BinaryCreatorArgs &args, const QString &targetDir)
 {
     qDebug() << "Begin to copy configuration file and data.";
 
-    const QString sourceConfigFile = QFileInfo(configFile).absoluteFilePath();
+    const QString sourceConfigFile = QFileInfo(args.configFile).absoluteFilePath();
     const QString targetConfigFile = targetDir + QLatin1String("/config.xml");
-    QInstallerTools::copyWithException(sourceConfigFile, targetConfigFile, QLatin1String("configuration"));
+
+    QStringList elementsToRemoveTags;
+    if (args.offlineOnly && !args.hybridInstaller)
+        elementsToRemoveTags << scRemoteRepositories << scRepositoryCategories;
+    QInstaller::trimmedCopyConfigData(sourceConfigFile, targetConfigFile, elementsToRemoveTags);
 
     // Permissions might be set to bogus values
     QInstaller::setDefaultFilePermissions(targetConfigFile, DefaultFilePermissions::NonExecutable);
@@ -633,7 +614,8 @@ void QInstallerTools::copyConfigData(const QString &configFile, const QString &t
                         continue;
                     const QString targetFile = targetDir + QLatin1Char('/') + productImageElement.text();
                     const QFileInfo childFileInfo = QFileInfo(sourceConfigFilePath, productImageElement.text());
-                    QInstallerTools::copyWithException(childFileInfo.absoluteFilePath(), targetFile, imageChildName);
+                    if (!QFileInfo::exists(targetFile))
+                        QInstallerTools::copyWithException(childFileInfo.absoluteFilePath(), targetFile, imageChildName);
                     copyHighDPIImage(childFileInfo, imageChildName, targetFile);
                 }
 
@@ -667,7 +649,8 @@ void QInstallerTools::copyConfigData(const QString &configFile, const QString &t
             continue;
 
         domElement.replaceChild(dom.createTextNode(newName), domElement.firstChild());
-        QInstallerTools::copyWithException(elementFileInfo.absoluteFilePath(), targetFile, tagName);
+        if (!QFileInfo::exists(targetFile))
+            QInstallerTools::copyWithException(elementFileInfo.absoluteFilePath(), targetFile, tagName);
         copyHighDPIImage(elementFileInfo, tagName, targetFile);
     }
 
@@ -686,7 +669,8 @@ void QInstallerTools::copyHighDPIImage(const QFileInfo &childFileInfo,
     if (childFileInfoHighDpi.exists()) {
         const QFileInfo tf(targetFile);
         const QString highDpiTarget = tf.absolutePath() + QLatin1Char('/') + tf.baseName() + scHighDpi + tf.suffix();
-        QInstallerTools::copyWithException(childFileInfoHighDpi.absoluteFilePath(), highDpiTarget, childName);
+        if (!QFileInfo::exists(highDpiTarget))
+            QInstallerTools::copyWithException(childFileInfoHighDpi.absoluteFilePath(), highDpiTarget, childName);
     }
 }
 
@@ -838,7 +822,7 @@ int QInstallerTools::createBinary(BinaryCreatorArgs args, QString &argumentError
             .applicationName(), settings.version(), unite7zFiles);
 
         // 4; copy the configuration file and and icons etc.
-        copyConfigData(args.configFile, tmpMetaDir + QLatin1String("/installer-config"));
+        copyConfigData(args, tmpMetaDir + QLatin1String("/installer-config"));
         {
             QSettings confInternal(tmpMetaDir + QLatin1String("/config/config-internal.ini")
                 , QSettings::IniFormat);
@@ -848,6 +832,7 @@ int QInstallerTools::createBinary(BinaryCreatorArgs args, QString &argumentError
             if (args.onlineOnly)
                 args.offlineOnly = !args.onlineOnly;
             confInternal.setValue(QLatin1String("offlineOnly"), args.offlineOnly);
+            confInternal.setValue(QLatin1String("hybridInstaller"), args.hybridInstaller);
         }
 
         if (!args.compileResource) {

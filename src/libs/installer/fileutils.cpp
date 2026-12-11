@@ -1,30 +1,7 @@
-/**************************************************************************
-**
-** Copyright (C) 2024 The Qt Company Ltd.
-** Contact: https://www.qt.io/licensing/
-**
-** This file is part of the Qt Installer Framework.
-**
-** $QT_BEGIN_LICENSE:GPL-EXCEPT$
-** Commercial License Usage
-** Licensees holding valid commercial Qt licenses may use this file in
-** accordance with the commercial license agreement provided with the
-** Software or, alternatively, in accordance with the terms contained in
-** a written agreement between you and The Qt Company. For licensing terms
-** and conditions see https://www.qt.io/terms-conditions. For further
-** information use the contact form at https://www.qt.io/contact-us.
-**
-** GNU General Public License Usage
-** Alternatively, this file may be used under the terms of the GNU
-** General Public License version 3 as published by the Free Software
-** Foundation with exceptions as appearing in the file LICENSE.GPL3-EXCEPT
-** included in the packaging of this file. Please review the following
-** information to ensure the GNU General Public License requirements will
-** be met: https://www.gnu.org/licenses/gpl-3.0.html.
-**
-** $QT_END_LICENSE$
-**
-**************************************************************************/
+/* Copyright (C) 2026 The Qt Company Ltd.
+ *
+ * SPDX-License-Identifier: LicenseRef-Qt-Commercial OR GPL-3.0-only WITH Qt-GPL-exception-1.0
+*/
 #include "fileutils.h"
 
 #include "globals.h"
@@ -44,6 +21,7 @@
 #include <QRandomGenerator>
 #include <QGuiApplication>
 #include <QScreen>
+#include <QProcess>
 
 #include <errno.h>
 
@@ -51,6 +29,10 @@
 #include <sys/stat.h>
 #include <sys/types.h>
 #include <unistd.h>
+#endif
+
+#ifdef Q_OS_WIN
+#include <shlobj.h>
 #endif
 
 using namespace QInstaller;
@@ -136,7 +118,8 @@ void TempPathDeleter::releaseAndDelete(const QString &path)
 */
 QString QInstaller::humanReadableSize(const qint64 &size, int precision)
 {
-    double sizeAsDouble = size;
+    double sizeAsDouble = qAbs(size);
+
     static QStringList measures;
     if (measures.isEmpty())
         measures << QCoreApplication::translate("QInstaller", "bytes")
@@ -915,4 +898,41 @@ QString QInstaller::generateSuffix()
     for (int i = 0; i < 5; ++i)
         suffix += characters[QRandomGenerator::global()->generate() % characters.length()];
     return suffix;
+}
+
+void QInstaller::showInGraphicalShell(const QString &path)
+{
+    const QFileInfo fileInfo(path);
+    QStringList param;
+    param += QDir::toNativeSeparators(fileInfo.canonicalFilePath());
+#ifdef Q_OS_WIN
+    QString windowsDirectory;
+    wchar_t str[UNICODE_STRING_MAX_CHARS] = {};
+    if (SUCCEEDED(SHGetFolderPath(nullptr, CSIDL_WINDOWS, nullptr, 0, str)))
+        windowsDirectory = QString::fromUtf16(reinterpret_cast<char16_t *>(str));
+
+    const QString explorer = windowsDirectory.append(QLatin1String("/explorer.exe"));
+
+    if (!QFileInfo::exists(explorer)) {
+        qCCritical(QInstaller::lcInstallerInstallLog) << "Could find explorer.";
+        return;
+    }
+    openProcessDetached(QDir::toNativeSeparators(explorer), param);
+#elif defined Q_OS_MACOS
+    openProcessDetached(QLatin1String("/usr/bin/open"), param);
+#else
+    if (!openProcessDetached(QLatin1String("xdg-open"), param))
+        openProcessDetached(QLatin1String("gnome-open"), param);
+
+#endif
+}
+
+bool QInstaller::openProcessDetached(const QString &process, const QStringList &arguments)
+{
+    if (!QProcess::startDetached(process, arguments)) {
+        qCWarning(QInstaller::lcInstallerInstallLog) << "Could not launch process "
+            << process << " with arguments " << arguments;
+        return false;
+    }
+    return true;
 }

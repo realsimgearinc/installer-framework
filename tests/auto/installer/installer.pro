@@ -1,3 +1,6 @@
+# Copyright (C) 2026 The Qt Company Ltd.
+# SPDX-License-Identifier: BSD-3-Clause
+
 TEMPLATE = subdirs
 
 SUBDIRS += \
@@ -46,15 +49,8 @@ SUBDIRS += \
     componentreplace \
     metadatacache \
     contentsha1check \
-    componentalias
-
-CONFIG(libarchive) {
-    SUBDIRS += libarchivearchive
-}
-
-CONFIG(lzmasdk) {
-    SUBDIRS += lib7zarchive
-}
+    componentalias \
+    libarchivearchive
 
 win32 {
     SUBDIRS += registerfiletypeoperation \

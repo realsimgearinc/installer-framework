@@ -1,30 +1,7 @@
-/**************************************************************************
-**
-** Copyright (C) 2021 The Qt Company Ltd.
-** Contact: https://www.qt.io/licensing/
-**
-** This file is part of the Qt Installer Framework.
-**
-** $QT_BEGIN_LICENSE:GPL-EXCEPT$
-** Commercial License Usage
-** Licensees holding valid commercial Qt licenses may use this file in
-** accordance with the commercial license agreement provided with the
-** Software or, alternatively, in accordance with the terms contained in
-** a written agreement between you and The Qt Company. For licensing terms
-** and conditions see https://www.qt.io/terms-conditions. For further
-** information use the contact form at https://www.qt.io/contact-us.
-**
-** GNU General Public License Usage
-** Alternatively, this file may be used under the terms of the GNU
-** General Public License version 3 as published by the Free Software
-** Foundation with exceptions as appearing in the file LICENSE.GPL3-EXCEPT
-** included in the packaging of this file. Please review the following
-** information to ensure the GNU General Public License requirements will
-** be met: https://www.gnu.org/licenses/gpl-3.0.html.
-**
-** $QT_END_LICENSE$
-**
-**************************************************************************/
+/* Copyright (C) 2026 The Qt Company Ltd.
+ *
+ * SPDX-License-Identifier: LicenseRef-Qt-Commercial OR GPL-3.0-only WITH Qt-GPL-exception-1.0
+*/
 #include "init.h"
 
 #include "createshortcutoperation.h"
@@ -38,6 +15,7 @@
 #include "installiconsoperation.h"
 #include "elevatedexecuteoperation.h"
 #include "fakestopprocessforupdateoperation.h"
+#include "stopprocessforupdateoperation.h"
 #include "createlinkoperation.h"
 #include "simplemovefileoperation.h"
 #include "copydirectoryoperation.h"
@@ -48,10 +26,6 @@
 #include "settingsoperation.h"
 #include "consumeoutputoperation.h"
 #include "loggingutils.h"
-
-#ifdef IFW_LIB7Z
-#include "lib7z_facade.h"
-#endif
 
 #include "updateoperationfactory.h"
 #include "filedownloaderfactory.h"
@@ -69,14 +43,11 @@ static void initResources()
 #endif
 
 /*!
-    Initializes the 7z library and installer resources. Registers
+    Initializes the installer resources. Registers
     custom operations and installs a custom message handler.
 */
 void QInstaller::init()
 {
-#ifdef IFW_LIB7Z
-    Lib7z::initSevenZ();
-#endif
 #if defined(QT_STATIC)
     ::initResources();
 #endif
@@ -93,6 +64,7 @@ void QInstaller::init()
     factory.registerUpdateOperation<InstallIconsOperation>(QLatin1String("InstallIcons"));
     factory.registerUpdateOperation<ElevatedExecuteOperation>(QLatin1String("Execute"));
     factory.registerUpdateOperation<FakeStopProcessForUpdateOperation>(QLatin1String("FakeStopProcessForUpdate"));
+    factory.registerUpdateOperation<StopProcessForUpdateOperation>(QLatin1String("StopProcessForUpdate"));
     factory.registerUpdateOperation<CreateLinkOperation>(QLatin1String("CreateLink"));
     factory.registerUpdateOperation<SimpleMoveFileOperation>(QLatin1String("SimpleMoveFile"));
     factory.registerUpdateOperation<CopyDirectoryOperation>(QLatin1String("CopyDirectory"));
@@ -102,8 +74,6 @@ void QInstaller::init()
     factory.registerUpdateOperation<LicenseOperation>(QLatin1String("License"));
     factory.registerUpdateOperation<ConsumeOutputOperation>(QLatin1String("ConsumeOutput"));
     factory.registerUpdateOperation<SettingsOperation>(QLatin1String("Settings"));
-
-    FileDownloaderFactory::setFollowRedirects(true);
 
     auto messageHandler = [](QtMsgType type, const QMessageLogContext &context, const QString &msg) {
         LoggingHandler::instance().messageHandler(type, context, msg);

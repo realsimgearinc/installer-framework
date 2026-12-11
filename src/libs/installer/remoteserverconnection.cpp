@@ -1,30 +1,7 @@
-/**************************************************************************
-**
-** Copyright (C) 2024 The Qt Company Ltd.
-** Contact: https://www.qt.io/licensing/
-**
-** This file is part of the Qt Installer Framework.
-**
-** $QT_BEGIN_LICENSE:GPL-EXCEPT$
-** Commercial License Usage
-** Licensees holding valid commercial Qt licenses may use this file in
-** accordance with the commercial license agreement provided with the
-** Software or, alternatively, in accordance with the terms contained in
-** a written agreement between you and The Qt Company. For licensing terms
-** and conditions see https://www.qt.io/terms-conditions. For further
-** information use the contact form at https://www.qt.io/contact-us.
-**
-** GNU General Public License Usage
-** Alternatively, this file may be used under the terms of the GNU
-** General Public License version 3 as published by the Free Software
-** Foundation with exceptions as appearing in the file LICENSE.GPL3-EXCEPT
-** included in the packaging of this file. Please review the following
-** information to ensure the GNU General Public License requirements will
-** be met: https://www.gnu.org/licenses/gpl-3.0.html.
-**
-** $QT_END_LICENSE$
-**
-**************************************************************************/
+/* Copyright (C) 2026 The Qt Company Ltd.
+ *
+ * SPDX-License-Identifier: LicenseRef-Qt-Commercial OR GPL-3.0-only WITH Qt-GPL-exception-1.0
+*/
 
 #include "remoteserverconnection.h"
 
@@ -34,9 +11,7 @@
 #include "utils.h"
 #include "permissionsettings.h"
 #include "globals.h"
-#ifdef IFW_LIBARCHIVE
 #include "libarchivearchive.h"
-#endif
 
 #include <QCoreApplication>
 #include <QDataStream>
@@ -199,13 +174,9 @@ void RemoteServerConnection::run()
                 } else if (type == QLatin1String(Protocol::QAbstractFileEngine)) {
                     m_engine.reset(new QFSFileEngine);
                 } else if (type == QLatin1String(Protocol::AbstractArchive)) {
-#ifdef IFW_LIBARCHIVE
                     m_archive.reset(new LibArchiveArchive);
                     m_archiveSignalReceiver = new AbstractArchiveSignalReceiver(
                         static_cast<LibArchiveArchive *>(m_archive.get()));
-#else
-                    Q_ASSERT_X(false, Q_FUNC_INFO, "No compatible archive handler exists for protocol.");
-#endif
                 } else {
                     qCDebug(QInstaller::lcServer) << "Unknown type for Create command:" << type;
                 }
@@ -220,16 +191,12 @@ void RemoteServerConnection::run()
                 }
                 continue;
             } else if (command == QLatin1String(Protocol::GetAbstractArchiveSignals)) {
-#ifdef IFW_LIBARCHIVE
                 if (m_archiveSignalReceiver) {
                     QMutexLocker _(&m_archiveSignalReceiver->m_lock);
                     reply.send(m_archiveSignalReceiver->m_receivedSignals);
                     m_archiveSignalReceiver->m_receivedSignals.clear();
                 }
                 continue;
-#else
-                Q_ASSERT_X(false, Q_FUNC_INFO, "No compatible archive handler exists for protocol.");
-#endif
             }
 
             if (command.startsWith(QLatin1String(Protocol::QProcess))) {
@@ -466,7 +433,15 @@ void RemoteServerConnection::handleQFSFileEngine(RemoteServerReply *reply, const
         QStringList filterNames;
         data >>filters;
         data >>filterNames;
+#if QT_VERSION >= QT_VERSION_CHECK(6, 11, 0)
+        QStringList entries;
+        auto it = m_engine->beginEntryList(QString(), static_cast<QDirListing::IteratorFlags> (filters), filterNames);
+        do {
+            entries.push_back(it->currentFilePath());
+        } while (it->advance());
+#else
         reply->send(m_engine->entryList(static_cast<QDir::Filters> (filters), filterNames));
+#endif
     } else if (command == QLatin1String(Protocol::QAbstractFileEngineError)) {
         reply->send(static_cast<qint32> (m_engine->error()));
     } else if (command == QLatin1String(Protocol::QAbstractFileEngineErrorString)) {
@@ -592,7 +567,6 @@ void RemoteServerConnection::handleQFSFileEngine(RemoteServerReply *reply, const
 
 void RemoteServerConnection::handleArchive(RemoteServerReply *reply, const QString &command, QDataStream &data)
 {
-#ifdef IFW_LIBARCHIVE
     LibArchiveArchive *archive = static_cast<LibArchiveArchive *>(m_archive.get());
     if (command == QLatin1String(Protocol::AbstractArchiveOpen)) {
         qint32 openMode;
@@ -641,9 +615,6 @@ void RemoteServerConnection::handleArchive(RemoteServerReply *reply, const QStri
     } else if (!command.isEmpty()) {
         qCDebug(QInstaller::lcServer) << "Unknown AbstractArchive command:" << command;
     }
-#else
-    Q_ASSERT_X(false, Q_FUNC_INFO, "No compatible archive handler exists for protocol.");
-#endif
 }
 
 } // namespace QInstaller

@@ -1,31 +1,8 @@
-/****************************************************************************
-**
-** Copyright (C) 2013 Klaralvdalens Datakonsult AB (KDAB)
-** Copyright (C) 2023 The Qt Company Ltd.
-** Contact: https://www.qt.io/licensing/
-**
-** This file is part of the Qt Installer Framework.
-**
-** $QT_BEGIN_LICENSE:GPL-EXCEPT$
-** Commercial License Usage
-** Licensees holding valid commercial Qt licenses may use this file in
-** accordance with the commercial license agreement provided with the
-** Software or, alternatively, in accordance with the terms contained in
-** a written agreement between you and The Qt Company. For licensing terms
-** and conditions see https://www.qt.io/terms-conditions. For further
-** information use the contact form at https://www.qt.io/contact-us.
-**
-** GNU General Public License Usage
-** Alternatively, this file may be used under the terms of the GNU
-** General Public License version 3 as published by the Free Software
-** Foundation with exceptions as appearing in the file LICENSE.GPL3-EXCEPT
-** included in the packaging of this file. Please review the following
-** information to ensure the GNU General Public License requirements will
-** be met: https://www.gnu.org/licenses/gpl-3.0.html.
-**
-** $QT_END_LICENSE$
-**
-****************************************************************************/
+/* Copyright C 2002 Klaralvdalens Datakonsult AB KDAB
+ * Copyright (C) 2026 The Qt Company Ltd.
+ *
+ * SPDX-License-Identifier: LicenseRef-Qt-Commercial OR GPL-3.0-only WITH Qt-GPL-exception-1.0
+*/
 
 #include "updatesinfo_p.h"
 #include "utils.h"
@@ -73,10 +50,8 @@ void UpdatesInfoData::parseFile(const QString &updateXmlFile)
                     applicationName = reader.readElementText();
                 } else if (reader.name() == QLatin1String("ApplicationVersion")) {
                     applicationVersion = reader.readElementText();
-                } else if (reader.name() == QLatin1String("Checksum")) {
-                    checkSha1CheckSum = (reader.readElementText());
                 } else if (reader.name() == QLatin1String("PackageUpdate")) {
-                    if (!parsePackageUpdateElement(reader, checkSha1CheckSum))
+                    if (!parsePackageUpdateElement(reader))
                         return; //error handled in subroutine
                 } else {
                     reader.skipCurrentElement();
@@ -102,7 +77,7 @@ void UpdatesInfoData::parseFile(const QString &updateXmlFile)
     error = UpdatesInfo::NoError;
 }
 
-bool UpdatesInfoData::parsePackageUpdateElement(QXmlStreamReader &reader, const QString &checkSha1CheckSum)
+bool UpdatesInfoData::parsePackageUpdateElement(QXmlStreamReader &reader)
 {
     UpdateInfo info;
     QHash<QString, QVariant> scriptHash;
@@ -167,7 +142,6 @@ bool UpdatesInfoData::parsePackageUpdateElement(QXmlStreamReader &reader, const 
         setInvalidContentError(tr("PackageUpdate element without ReleaseDate"));
         return false;
     }
-    info.data[QLatin1String("CheckSha1CheckSum")] = checkSha1CheckSum;
     updateInfoList.append(info);
     return true;
 }
@@ -295,11 +269,6 @@ QString UpdatesInfo::applicationName() const
 QString UpdatesInfo::applicationVersion() const
 {
     return d->applicationVersion;
-}
-
-QString UpdatesInfo::checkSha1CheckSum() const
-{
-    return d->checkSha1CheckSum;
 }
 
 int UpdatesInfo::updateInfoCount() const

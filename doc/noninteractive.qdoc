@@ -1,29 +1,7 @@
-/****************************************************************************
-**
-** Copyright (C) 2022 The Qt Company Ltd.
-** Contact: https://www.qt.io/licensing/
-**
-** This file is part of the Qt Installer Framework.
-**
-** $QT_BEGIN_LICENSE:FDL$
-** Commercial License Usage
-** Licensees holding valid commercial Qt licenses may use this file in
-** accordance with the commercial license agreement provided with the
-** Software or, alternatively, in accordance with the terms contained in
-** a written agreement between you and The Qt Company. For licensing terms
-** and conditions see https://www.qt.io/terms-conditions. For further
-** information use the contact form at https://www.qt.io/contact-us.
-**
-** GNU Free Documentation License Usage
-** Alternatively, this file may be used under the terms of the GNU Free
-** Documentation License version 1.3 as published by the Free Software
-** Foundation and appearing in the file included in the packaging of
-** this file. Please review the following information to ensure
-** the GNU Free Documentation License version 1.3 requirements
-** will be met: https://www.gnu.org/licenses/fdl-1.3.html.
-** $QT_END_LICENSE$
-**
-****************************************************************************/
+/* Copyright (C) 2026 The Qt Company Ltd.
+ *
+ * SPDX-License-Identifier: LicenseRef-Qt-Commercial OR GFDL-1.3-no-invariants-only
+*/
 
 /*!
     \previouspage ifw-component-description.html
@@ -224,6 +202,10 @@
         \header
         \li Widgets
         \li Brief Description
+
+        \row
+        \li \c LicenseInfoLabel
+        \li Additional info label on top of the page. Empty by default.
 
         \row
         \li \c LicenseListWidget
@@ -427,12 +409,28 @@
         \li Brief Description
 
         \row
-        \li \c MessageLabel
-        \li Displays a message.
+        \li \c InstallMsgLabel
+        \li Title for InstallComponentsTreeview.
 
         \row
-        \li \c TaskDetailsBrowser
-        \li Displays some more detailed information about the installation.
+        \li \c InstallComponentsTreeview
+        \li Displays a summary of components to be installed.
+
+        \row
+        \li \c UninstallMsgLabel
+        \li Title for UninstallComponentsTreeview.
+
+        \row
+        \li \c UninstallComponentsTreeview
+        \li Displays a summary of components to be uninstalled.
+
+        \row
+        \li \c ComponentSummaryScrollArea
+        \li Contains the area where both treeviews and message labels are drawn.
+
+        \row
+        \li \c RemoveAllMsgLabel
+        \li Displays information about full uninstall.
     \endtable
 
     \section2 Perform Installation Page

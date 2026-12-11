@@ -1,11 +1,14 @@
+# Copyright (C) 2026 The Qt Company Ltd.
+# SPDX-License-Identifier: BSD-3-Clause
+
 !isEmpty(IFW_PRI_INCLUDED) {
     error("installerfw.pri already included")
 }
 IFW_PRI_INCLUDED = 1
 
-IFW_VERSION_STR = 4.9.0
-IFW_VERSION = 0x040900
-IFW_VERSION_WIN32 = 4,9,0,0
+IFW_VERSION_STR = 4.11.0
+IFW_VERSION = 0x041100
+IFW_VERSION_WIN32 = 4,11,0,0
 
 IFW_VERSION_STR_WIN32 = $$IFW_VERSION_STR\0
 
@@ -18,16 +21,7 @@ isEqual(IFW_DISABLE_TRANSLATIONS, 1) {
     DEFINES += IFW_DISABLE_TRANSLATIONS
 }
 
-# Still default to LZMA SDK if nothing is defined by user
-!contains(CONFIG, libarchive|lzmasdk): CONFIG += lzmasdk
-
-CONFIG(lzmasdk) {
-    LZMA_WARNING_MSG = "LZMA SDK as an archive handler in IFW is deprecated. Consider" \
-        "switching to libarchive by appending 'libarchive' to your 'CONFIG' variable." \
-        "This requires linking against additional external libraries, see the" \
-        "'INSTALL' file for more details."
-    !build_pass:warning($$LZMA_WARNING_MSG)
-}
+win32:DEFINES += LIBARCHIVE_STATIC LZMA_API_STATIC
 
 defineTest(minQtVersion) {
     maj = $$1
@@ -108,22 +102,14 @@ win32 {
     warning("Resource compiler '$$RCC' not found.")
 }
 win32-g++*:QMAKE_CXXFLAGS += -Wno-attributes
+win32:msvc: QMAKE_LFLAGS += /DEPENDENTLOADFLAG:0x800
 macx:QMAKE_CXXFLAGS += -fvisibility=hidden -fvisibility-inlines-hidden
 
 INCLUDEPATH += \
     $$IFW_SOURCE_TREE/src/libs/kdtools \
     $$IFW_SOURCE_TREE/src/libs/ifwtools \
-    $$IFW_SOURCE_TREE/src/libs/installer
-
-CONFIG(libarchive): INCLUDEPATH += $$IFW_SOURCE_TREE/src/libs/3rdparty/libarchive
-
-CONFIG(lzmasdk) {
-    INCLUDEPATH += $$IFW_SOURCE_TREE/src/libs/3rdparty/7zip
-    win32:INCLUDEPATH += $$IFW_SOURCE_TREE/src/libs/3rdparty/7zip/win/CPP \
-        $$IFW_SOURCE_TREE/src/libs/3rdparty/7zip/win/C
-    unix:INCLUDEPATH += $$IFW_SOURCE_TREE/src/libs/3rdparty/7zip/unix/CPP \
-        $$IFW_SOURCE_TREE/src/libs/3rdparty/7zip/unix/C
-}
+    $$IFW_SOURCE_TREE/src/libs/installer \
+    $$IFW_SOURCE_TREE/src/libs/3rdparty/libarchive
 
 LIBS += -L$$IFW_LIB_PATH
 # The order is important. The linker needs to parse archives in reversed dependency order.
@@ -173,7 +159,8 @@ DEFINES += NOMINMAX QT_NO_CAST_FROM_ASCII QT_STRICT_ITERATORS QT_USE_QSTRINGBUIL
            IFW_VERSION_STR=$$IFW_VERSION_STR \
            IFW_VERSION=$$IFW_VERSION \
            IFW_VERSION_STR_WIN32=$$IFW_VERSION_STR_WIN32 \
-           IFW_VERSION_WIN32=$$IFW_VERSION_WIN32
+           IFW_VERSION_WIN32=$$IFW_VERSION_WIN32 \
+           IFW_LIB_PATH=$$IFW_LIB_PATH
 DEFINES += IFW_REPOSITORY_FORMAT_VERSION=$$IFW_REPOSITORY_FORMAT_VERSION \
            IFW_CACHE_FORMAT_VERSION=$$IFW_CACHE_FORMAT_VERSION
 
@@ -183,9 +170,7 @@ equals(TEMPLATE, app) {
     msvc:POST_TARGETDEPS += $$IFW_LIB_PATH/installer.lib
     win32-g++*:POST_TARGETDEPS += $$IFW_LIB_PATH/libinstaller.a
     unix:POST_TARGETDEPS += $$IFW_LIB_PATH/libinstaller.a
-}
 
-CONFIG(libarchive):equals(TEMPLATE, app) {
     LIBS += -llibarchive
     !isEmpty(IFW_ZLIB_LIBRARY) {
         LIBS += $$IFW_ZLIB_LIBRARY
@@ -203,7 +188,7 @@ CONFIG(libarchive):equals(TEMPLATE, app) {
         LIBS += $$IFW_LZMA_LIBRARY
     } else {
         unix:LIBS += -llzma
-        win32:LIBS += -lliblzma
+        win32:LIBS += -llzma
     }
     macos {
         !isEmpty(IFW_ICONV_LIBRARY) {
@@ -216,12 +201,4 @@ CONFIG(libarchive):equals(TEMPLATE, app) {
     msvc:POST_TARGETDEPS += $$IFW_LIB_PATH/libarchive.lib
     win32-g++*:POST_TARGETDEPS += $$IFW_LIB_PATH/liblibarchive.a
     unix:POST_TARGETDEPS += $$IFW_LIB_PATH/liblibarchive.a
-}
-
-CONFIG(lzmasdk):equals(TEMPLATE, app) {
-    LIBS += -l7z
-
-    msvc:POST_TARGETDEPS += $$IFW_LIB_PATH/7z.lib
-    win32-g++*:POST_TARGETDEPS += $$IFW_LIB_PATH/lib7z.a
-    unix:POST_TARGETDEPS += $$IFW_LIB_PATH/lib7z.a
 }

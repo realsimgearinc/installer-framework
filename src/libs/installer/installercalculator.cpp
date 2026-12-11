@@ -1,30 +1,7 @@
-/**************************************************************************
-**
-** Copyright (C) 2023 The Qt Company Ltd.
-** Contact: https://www.qt.io/licensing/
-**
-** This file is part of the Qt Installer Framework.
-**
-** $QT_BEGIN_LICENSE:GPL-EXCEPT$
-** Commercial License Usage
-** Licensees holding valid commercial Qt licenses may use this file in
-** accordance with the commercial license agreement provided with the
-** Software or, alternatively, in accordance with the terms contained in
-** a written agreement between you and The Qt Company. For licensing terms
-** and conditions see https://www.qt.io/terms-conditions. For further
-** information use the contact form at https://www.qt.io/contact-us.
-**
-** GNU General Public License Usage
-** Alternatively, this file may be used under the terms of the GNU
-** General Public License version 3 as published by the Free Software
-** Foundation with exceptions as appearing in the file LICENSE.GPL3-EXCEPT
-** included in the packaging of this file. Please review the following
-** information to ensure the GNU General Public License requirements will
-** be met: https://www.gnu.org/licenses/gpl-3.0.html.
-**
-** $QT_END_LICENSE$
-**
-**************************************************************************/
+/* Copyright (C) 2026 The Qt Company Ltd.
+ *
+ * SPDX-License-Identifier: LicenseRef-Qt-Commercial OR GPL-3.0-only WITH Qt-GPL-exception-1.0
+*/
 
 #include "installercalculator.h"
 
@@ -66,7 +43,7 @@ bool InstallerCalculator::solve()
     return solve(components);
 }
 
-QString InstallerCalculator::resolutionText(Component *component) const
+QString InstallerCalculator::resolutionText(const Component *component) const
 {
     const Resolution reason = resolutionType(component);
     switch (reason) {
@@ -100,11 +77,11 @@ bool InstallerCalculator::solve(const QList<Component *> &components)
     for (Component *component : std::as_const(components)){
         if (!component)
             continue;
-        if (m_toInstallComponentIds.contains(component->name())) {
+        if (m_resolvedComponentNames.contains(component->name())) {
             const QString errorMessage = recursionError(component);
             qCWarning(QInstaller::lcInstallerInstallLog).noquote() << errorMessage;
             m_errorString.append(errorMessage);
-            Q_ASSERT_X(!m_toInstallComponentIds.contains(component->name()), Q_FUNC_INFO,
+            Q_ASSERT_X(!m_resolvedComponentNames.contains(component->name()), Q_FUNC_INFO,
                 qPrintable(errorMessage));
             return false;
         }
@@ -173,15 +150,16 @@ void InstallerCalculator::addComponentForInstall(Component *component, const QSt
 
     if (!component->isInstalled(version) || (m_core->isUpdater() && component->isUpdateAvailable())) {
         m_resolvedComponents.append(component);
-        m_toInstallComponentIds.insert(component->name());
+        m_resolvedComponentNames.insert(component->name());
     }
 }
 
 bool InstallerCalculator::addComponentsFromAlias(ComponentAlias *alias)
 {
     QList<Component *> componentsToAdd;
-    for (auto *component : alias->components()) {
-        if (m_toInstallComponentIds.contains(component->name()))
+    QList<Component *> components = alias->components();
+    for (auto *component : std::as_const(components)) {
+        if (m_resolvedComponentNames.contains(component->name()))
             continue; // Already added
 
         componentsToAdd.append(component);
@@ -257,8 +235,8 @@ bool InstallerCalculator::solveComponent(Component *component, const QString &ve
         //- And dependency component is not already added for install
         //- And component is not already added for install, then dependencies are already resolved
         if (((!dependencyComponent->isInstalled() || dependencyComponent->updateRequested())
-                || isUpdateRequired) && (!m_toInstallComponentIds.contains(dependencyComponent->name())
-                && !m_toInstallComponentIds.contains(component->name()))) {
+                || isUpdateRequired) && (!m_resolvedComponentNames.contains(dependencyComponent->name())
+                && !m_resolvedComponentNames.contains(component->name()))) {
             if (m_visitedComponents.value(component).contains(dependencyComponent)) {
                 const QString errorMessage = recursionError(component);
                 qCWarning(QInstaller::lcInstallerInstallLog).noquote() << errorMessage;
@@ -277,7 +255,7 @@ bool InstallerCalculator::solveComponent(Component *component, const QString &ve
         }
     }
 
-    if (!m_toInstallComponentIds.contains(component->name())) {
+    if (!m_resolvedComponentNames.contains(component->name())) {
         addComponentForInstall(component, requiredDependencyVersion);
         insertResolution(component, Resolution::Resolved);
     }
@@ -286,7 +264,8 @@ bool InstallerCalculator::solveComponent(Component *component, const QString &ve
 
 bool InstallerCalculator::solveAlias(ComponentAlias *alias)
 {
-    for (auto *requiredAlias : alias->aliases()) {
+    QList<ComponentAlias *> aliases = alias->aliases();
+    for (auto *requiredAlias : std::as_const(aliases)) {
         if (!solveAlias(requiredAlias))
             return false;
     }
@@ -308,10 +287,12 @@ QSet<Component *> InstallerCalculator::autodependencyComponents()
         if (!m_autoDependencyComponentHash.contains(component->name())
                 || (m_core->isUpdater() && !component->updateRequested()))
             continue;
-        for (const QString& autoDependency : m_autoDependencyComponentHash.value(component->name())) {
+
+        const QStringList hashValues =  m_autoDependencyComponentHash.value(component->name());
+        for (const QString& autoDependency : std::as_const(hashValues)) {
             // If a components is already installed or is scheduled for installation, no need to check
             // for auto depend installation.
-            if (m_toInstallComponentIds.contains(autoDependency)) {
+            if (m_resolvedComponentNames.contains(autoDependency)) {
                 continue;
             }
             Component *autoDependComponent = m_core->componentByName(autoDependency);
@@ -319,10 +300,10 @@ QSet<Component *> InstallerCalculator::autodependencyComponents()
                 continue;
             if ((!autoDependComponent->isInstalled()
                  || (m_core->isUpdater() && autoDependComponent->isUpdateAvailable()))
-                && !m_toInstallComponentIds.contains(autoDependComponent->name())) {
+                && !m_resolvedComponentNames.contains(autoDependComponent->name())) {
                 // One of the components autodependons is requested for install, check if there
                 // are other autodependencies as well
-                if (autoDependComponent->isAutoDependOn(m_toInstallComponentIds)) {
+                if (autoDependComponent->isAutoDependOn(m_resolvedComponentNames)) {
                     foundAutoDependOnList.insert(autoDependComponent);
                     insertResolution(autoDependComponent, Resolution::Automatic);
                 }

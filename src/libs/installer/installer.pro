@@ -1,3 +1,6 @@
+# Copyright (C) 2026 The Qt Company Ltd.
+# SPDX-License-Identifier: BSD-3-Clause
+
 TEMPLATE = lib
 TARGET = installer
 INCLUDEPATH += . ..
@@ -49,6 +52,7 @@ HEADERS += packagemanagercore.h \
     calculatorbase.h \
     componentalias.h \
     componentsortfilterproxymodel.h \
+    componentselectedproxymodel.h \
     concurrentoperationrunner.h \
     genericdatacache.h \
     loggingutils.h \
@@ -61,6 +65,7 @@ HEADERS += packagemanagercore.h \
     binaryformatenginehandler.h \
     fileguard.h \
     repository.h \
+    stopprocessforupdateoperation.h \
     utils.h \
     errors.h \
     component.h \
@@ -151,7 +156,9 @@ HEADERS += packagemanagercore.h \
     clickablelabel.h \
     categorycombobox.h \
     horizontalruler.h \
-    spacewidget.h
+    spacewidget.h \
+    readyforinstallationpage_p.h \
+    labelwithpixmap.h
 
 SOURCES += packagemanagercore.cpp \
     abstractarchive.cpp \
@@ -163,6 +170,7 @@ SOURCES += packagemanagercore.cpp \
     directoryguard.cpp \
     fileguard.cpp \
     componentsortfilterproxymodel.cpp \
+    componentselectedproxymodel.cpp \
     genericdatacache.cpp \
     loggingutils.cpp \
     metadata.cpp \
@@ -175,6 +183,7 @@ SOURCES += packagemanagercore.cpp \
     binaryformatenginehandler.cpp \
     repository.cpp \
     fileutils.cpp \
+    stopprocessforupdateoperation.cpp \
     utils.cpp \
     component.cpp \
     scriptengine.cpp \
@@ -245,12 +254,15 @@ SOURCES += packagemanagercore.cpp \
     clickablelabel.cpp \
     categorycombobox.cpp \
     horizontalruler.cpp \
-    spacewidget.cpp
+    spacewidget.cpp \
+    readyforinstallationpage_p.cpp \
+    labelwithpixmap.cpp
 
 macos:SOURCES += fileutils_mac.mm
 
 FORMS += proxycredentialsdialog.ui \
-    serverauthenticationdialog.ui
+    serverauthenticationdialog.ui \
+    componentsummary.ui
 
 RESOURCES += resources/installer.qrc
 
@@ -259,34 +271,16 @@ unix {
     else: SOURCES += adminauthorization_x11.cpp
 }
 
-CONFIG(libarchive) {
-    HEADERS += libarchivearchive.h \
-        libarchivewrapper.h \
-        libarchivewrapper_p.h
+# libarchive
+HEADERS += libarchivearchive.h \
+    libarchivewrapper.h \
+    libarchivewrapper_p.h
 
-    SOURCES += libarchivearchive.cpp \
-        libarchivewrapper.cpp \
-        libarchivewrapper_p.cpp
+SOURCES += libarchivearchive.cpp \
+    libarchivewrapper.cpp \
+    libarchivewrapper_p.cpp
 
-    LIBS += -llibarchive
-}
-
-CONFIG(lzmasdk) {
-    include(../3rdparty/7zip/7zip.pri)
-
-    HEADERS += lib7z_facade.h \
-        lib7z_guid.h \
-        lib7z_create.h \
-        lib7z_extract.h \
-        lib7z_list.h \
-        lib7zarchive.h
-
-    SOURCES += lib7z_facade.cpp \
-        lib7zarchive.cpp
-
-    LIBS += -l7z
-    win32:LIBS += -loleaut32 -luser32
-}
+LIBS += -llibarchive
 
 win32 {
     SOURCES += adminauthorization_win.cpp sysinfo_win.cpp

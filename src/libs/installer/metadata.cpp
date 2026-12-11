@@ -1,30 +1,7 @@
-/**************************************************************************
-**
-** Copyright (C) 2023 The Qt Company Ltd.
-** Contact: https://www.qt.io/licensing/
-**
-** This file is part of the Qt Installer Framework.
-**
-** $QT_BEGIN_LICENSE:GPL-EXCEPT$
-** Commercial License Usage
-** Licensees holding valid commercial Qt licenses may use this file in
-** accordance with the commercial license agreement provided with the
-** Software or, alternatively, in accordance with the terms contained in
-** a written agreement between you and The Qt Company. For licensing terms
-** and conditions see https://www.qt.io/terms-conditions. For further
-** information use the contact form at https://www.qt.io/contact-us.
-**
-** GNU General Public License Usage
-** Alternatively, this file may be used under the terms of the GNU
-** General Public License version 3 as published by the Free Software
-** Foundation with exceptions as appearing in the file LICENSE.GPL3-EXCEPT
-** included in the packaging of this file. Please review the following
-** information to ensure the GNU General Public License requirements will
-** be met: https://www.gnu.org/licenses/gpl-3.0.html.
-**
-** $QT_END_LICENSE$
-**
-**************************************************************************/
+/* Copyright (C) 2026 The Qt Company Ltd.
+ *
+ * SPDX-License-Identifier: LicenseRef-Qt-Commercial OR GPL-3.0-only WITH Qt-GPL-exception-1.0
+*/
 
 #include "metadata.h"
 
@@ -51,7 +28,7 @@ namespace QInstaller {
     \internal
 */
 static bool verifyFileIntegrityFromElement(const QDomElement &element, const QString &childNodeName,
-    const QString &attribute, const QString &metaDirectory, bool testChecksum)
+    const QString &attribute, const QString &metaDirectory)
 {
     const QDomNodeList nodes = element.childNodes();
     for (int i = 0; i < nodes.count(); ++i) {
@@ -74,9 +51,6 @@ static bool verifyFileIntegrityFromElement(const QDomElement &element, const QSt
                 << "for reading:" << file.errorString();
             return false;
         }
-
-        if (!testChecksum)
-            continue;
 
         QCryptographicHash hash(QCryptographicHash::Sha1);
         hash.addData(&file);
@@ -296,8 +270,9 @@ QString Metadata::persistentRepositoryPath()
         return m_persistentRepositoryPath;
 
     QFile file(path() + QLatin1String("/repository.txt"));
+
     if (!file.open(QIODevice::ReadOnly | QIODevice::Text)) {
-        qCWarning(QInstaller::lcInstallerInstallLog)
+        qCWarning(QInstaller::lcDeveloperBuild)
             << "Cannot open" << file.fileName() << "for reading:" << file.errorString();
         return QString();
     }
@@ -354,11 +329,6 @@ bool Metadata::verifyMetaFiles(QFile *updateFile) const
     const QDomElement rootElement = doc.documentElement();
     const QDomNodeList childNodes = rootElement.childNodes();
 
-    bool testChecksum = true;
-    const QDomElement checksumElement = rootElement.firstChildElement(QLatin1String("Checksum"));
-    if (!checksumElement.isNull())
-        testChecksum = (checksumElement.text().toLower() == scTrue);
-
     for (int i = 0; i < childNodes.count(); ++i) {
         const QDomElement element = childNodes.at(i).toElement();
         if (element.isNull() || element.tagName() != QLatin1String("PackageUpdate"))
@@ -374,29 +344,29 @@ bool Metadata::verifyMetaFiles(QFile *updateFile) const
             continue; // nothing to check for this package
 
         const QString packagePath = QString::fromLatin1("%1/%2/").arg(path(), packageName);
-        for (auto &metaTagName : scMetaElements) {
+        for (const auto &metaTagName : std::as_const(scMetaElements)) {
             const QDomElement metaElement = element.firstChildElement(metaTagName);
             if (metaElement.isNull())
                 continue;
 
             if (metaElement.tagName() == QLatin1String("Licenses")) {
                 if (!verifyFileIntegrityFromElement(metaElement, QLatin1String("License"),
-                        QLatin1String("file"), packagePath, testChecksum)) {
+                        QLatin1String("file"), packagePath)) {
                     return false;
                 }
             } else if (metaElement.tagName() == QLatin1String("UserInterfaces")) {
                 if (!verifyFileIntegrityFromElement(metaElement, QLatin1String("UserInterface"),
-                        QString(), packagePath, testChecksum)) {
+                        QString(), packagePath)) {
                     return false;
                 }
             } else if (metaElement.tagName() == QLatin1String("Translations")) {
                 if (!verifyFileIntegrityFromElement(metaElement, QLatin1String("Translation"),
-                        QString(), packagePath, testChecksum)) {
+                        QString(), packagePath)) {
                     return false;
                 }
             } else if (metaElement.tagName() == QLatin1String("Script")) {
                 if (!verifyFileIntegrityFromElement(metaElement.parentNode().toElement(),
-                        QLatin1String("Script"), QString(), packagePath, testChecksum)) {
+                        QLatin1String("Script"), QString(), packagePath)) {
                     return false;
                 }
             } else {

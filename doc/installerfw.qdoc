@@ -1,29 +1,7 @@
-/****************************************************************************
-**
-** Copyright (C) 2024 The Qt Company Ltd.
-** Contact: https://www.qt.io/licensing/
-**
-** This file is part of the Qt Installer Framework.
-**
-** $QT_BEGIN_LICENSE:FDL$
-** Commercial License Usage
-** Licensees holding valid commercial Qt licenses may use this file in
-** accordance with the commercial license agreement provided with the
-** Software or, alternatively, in accordance with the terms contained in
-** a written agreement between you and The Qt Company. For licensing terms
-** and conditions see https://www.qt.io/terms-conditions. For further
-** information use the contact form at https://www.qt.io/contact-us.
-**
-** GNU Free Documentation License Usage
-** Alternatively, this file may be used under the terms of the GNU Free
-** Documentation License version 1.3 as published by the Free Software
-** Foundation and appearing in the file included in the packaging of
-** this file. Please review the following information to ensure
-** the GNU Free Documentation License version 1.3 requirements
-** will be met: https://www.gnu.org/licenses/fdl-1.3.html.
-** $QT_END_LICENSE$
-**
-****************************************************************************/
+/* Copyright (C) 2026 The Qt Company Ltd.
+ *
+ * SPDX-License-Identifier: LicenseRef-Qt-Commercial OR GFDL-1.3-no-invariants-only
+*/
 
 // **********************************************************************
 // NOTE: the sections are not ordered by their logical order to avoid
@@ -330,6 +308,12 @@
             \li --oi, --offline-installer-name <filename>
             \li [CLI] Set custom filename for the generated offline installer. Without this
                 the original filename is used with an added "_offline-yyyy-MM-dd" suffix.
+        \row
+            \li --hb, --hybrid
+            \li [CLI] Create a hybrid installer from selected packages.
+                Use together with the \c create-offline command. The hybrid installer
+                is an offline installer, but after installation, you can use \e {\MT}
+                for online updates.
         \row
             \li -p, --platform <plugin>
             \li Use the specified platform plugin.
@@ -1279,9 +1263,6 @@
     For manual archive creation you can use either the \l archivegen tool that is
     delivered with the Qt Installer Framework or some other tool that generates archives in
     any of the file formats: \c{7z}, \c{zip}, \c{tar.gz}, \c{tar.bz2} and \c{tar.xz}.
-
-    \note If the Installer Framework tools were built without libarchive support,
-    only \c{7z} format is supported.
 */
 
 /*!
@@ -1325,9 +1306,6 @@
     and receive others via a network connection. For more information, see
     \l {Reducing Installer Size}.
 
-    For information about how to implement data integration into the
-    installer binary, see QInstaller::BinaryContent.
-
     \note If you change this configuration, you must recompile the
     \c installerbase tool.
 
@@ -1343,13 +1321,13 @@
 
         \li On Windows:
     \code
-    <location-of-ifw>\binarycreator.exe -t <location-of-ifw>\installerbase.exe -p <package_directory> -c <config_directory>\<config_file> <installer_name>
+    <location-of-ifw>\binarycreator.exe --offline-only -t <location-of-ifw>\installerbase.exe -p <package_directory> -c <config_directory>\<config_file> <installer_name>
     \endcode
 
         \li On Linux and macOS
 
     \code
-    <location-of-ifw>/binarycreator -t <location-of-ifw>/installerbase -p <package_directory> -c <config_directory>/<config_file> <installer_name>
+    <location-of-ifw>/binarycreator --offline-only -t <location-of-ifw>/installerbase -p <package_directory> -c <config_directory>/<config_file> <installer_name>
     \endcode
 
     \endlist
@@ -1402,6 +1380,11 @@
             \li Create an offline installer that never accesses online
                 repositories.
         \row
+            \li -hb or --hybrid
+            \li Create a hybrid installer from selected packages.
+                The hybrid installer is an offline installer, but after installation,
+                you can use \e {\MT} for online updates.
+        \row
             \li -c or --config file
             \li Use \c file as the \l{Configuration File}
                 {config file}.
@@ -1441,8 +1424,6 @@
             \li --af or --archive-format 7z|zip|tar|tar.gz|tar.bz2|tar.xz
             \li Set the format used when packaging new component data archives. If
                 you omit this option, the 7z format will be used as a default.
-                \note If the Installer Framework tools were built without libarchive
-                support, only \c{7z} format is supported.
         \row
             \li --ac or --compression <5>
             \li Defaults to 5 (Normal compression). \note Some formats do not support
@@ -1570,8 +1551,6 @@
             \li --af or --archive-format 7z|zip|tar|tar.gz|tar.bz2|tar.xz
             \li Set the format used when packaging new component data archives. If
                 you omit this option, the 7z format will be used as a default.
-                \note If the Installer Framework tools were built without libarchive
-                support, only \c{7z} format is supported.
         \row
             \li --ac, --compression <5>
             \li Defaults to 5 (Normal compression). \note Some formats do not support
@@ -1623,8 +1602,6 @@
         \row
             \li -f, --format <format>
             \li Format for the archive. Defaults to 7z.
-                \note If the Installer Framework tools were built without libarchive
-                support, only \c{7z} format is supported.
                 \list
                     \li 7z (7z archive)
                     \li zip (ZIP archive)
@@ -1771,7 +1748,7 @@
 
     The \c <RepositoryCategory> element in the installer configuration file
     (config.xml) can contain a list of several \c <RemoteRepositories> elements. Each \c <RemoteRepositories>
-    element within the \c <RepositoryCagetory> element is considered a category. Each catecory can have
+    element within the \c <RepositoryCategory> element is considered a category. Each category can have
     a \c <DisplayName>, a \c <Tooltip>, a \c <Preselected> element and several \c <Repository> elements.
     Repository categories are shown in the component selection page,
     on the left side of the component selection widget:
@@ -1814,13 +1791,19 @@
     <location-of-ifw>\binarycreator.exe -t <location-of-ifw>\installerbase.exe -p <package_directory> -c <config_directory>\<config_file> -e <packages> <installer_name>
     \endcode
 
+    If a \l{Package Directory} contains packages when the installer is created, those are stored inside
+    of the installer binary. To create an online installer in Windows, use \l{binarycreator} option \c --online-only:
+    \code
+    <location-of-ifw>\binarycreator.exe --online-only -t <location-of-ifw>\installerbase.exe -p <package_directory> -c <config_directory>\<config_file> <installer_name>
+    \endcode
+
     For example, enter the following command to create an installer binary
     called SDKInstaller.exe that will not contain data for org.qt-project.sdk.qt and
     org.qt-project.qtcreator, because those packages are downloaded from a remote
     repository:
 
     \code
-    binarycreator.exe -p installer-packages -c installer-config\config.xml -e org.qt-project.sdk.qt,org.qt-project.qtcreator SDKInstaller.exe
+    <location-of-ifw>\binarycreator.exe -p installer-packages -c installer-config\config.xml -e org.qt-project.sdk.qt,org.qt-project.qtcreator SDKInstaller.exe
     \endcode
 
     \section1 Reducing Installer Size
@@ -1847,20 +1830,28 @@
     \title Creating Offline Installers
 
     Offline installers do not try to connect to an online repository at all
-    during installation. However, the metadata configuration (config.xml)
-    enables users to add and update components online.
+    during installation. To create an offline installer, use the \c offline-only
+    option of the \l{binarycreator} tool.
+
+    If you want to be able to update the installation later on, use the \c hybrid
+    option of the \l{binarycreator} tool. To create hybrid offline installers,
+    repositories need to be defined in \l{Configuration File} and packages
+    available in \l{Package Directory}.
 
     Offline installers are especially useful in cases where a corporate firewall
     does not allow end users to connect to web servers. The network
     administrator can set up a local update service within the network.
 
-    To create offline installers, use the \c{--offline-only} option of the
-    \c binarycreator tool.
-
     To create an offline installer in Windows, enter the following command:
 
     \code
     <location-of-ifw>\binarycreator.exe --offline-only -t <location-of-ifw>\installerbase.exe -p <package_directory> -c <config_directory>\<config_file> <installer_name>
+    \endcode
+
+    To create a hybrid offline installer in Windows, enter the following command:
+
+    \code
+    <location-of-ifw>\binarycreator.exe --hybrid -t <location-of-ifw>\installerbase.exe -p <package_directory> -c <config_directory>\<config_file> <installer_name>
     \endcode
 
     Some options have default values, and therefore, you can omit them.
@@ -2103,8 +2094,10 @@
 
     In Linux and in Windows the \c installerbase executable from Qt Installer
     Framework's installation folder, or in macOS the \MT app bundle,
-    should be copied to the component's data directory. For signed \MT,
-    sign the \c installerbase, or \MT app bundle. If you generated the
+    should be copied to the component's data directory. macOS also needs a helper
+    application for updating the \MT. The helper application can be found in the \c bin
+    -folder and should be placed next to the \MT in the component's data directory.
+    For a signed \MT, sign the \c installerbase, or the \MT app bundle. If you generated the
     \c update.rcc in the \l{Compiling the Update Resource} step, copy that to
     the data directory as well. The meta directory should contain a \c package.xml
     file with the package information elements of your choice. However, it is a
@@ -2118,6 +2111,19 @@
     \note If you are providing an update for an existing \MT component, copy and overwrite the
     existing files with the updated content to the package directory and increase the value of the
     \c <Version> element in the \c package.xml file.
+
+    Package directory structure:
+    \code
+    ├─── packages
+    ├───── qt.tools.maintenance
+    │   ├─── data
+    │   ├───── MaintenanceTool.app (only in macos)
+    │   ├───── maintenanceToolUpdater (only in macos)
+    │   ├───── installerbase(.exe) (windows/linux)
+    │   ├─── meta
+    │   ├───── installscript.qs
+    │   ├───── package.xml
+    \endcode
 
     The meta directory should also contain an installation script that tells the installer that
     there are replacements for the default \c installerbase and update resource files. A minimal
@@ -2133,6 +2139,7 @@
     Component.prototype.onInstallationStarted = function()
     {
         if (component.updateRequested() || component.installationRequested()) {
+            var updateResourceFilePath = installer.value("TargetDir");
             if (installer.value("os") == "win") {
                 component.installerbaseBinaryPath = "@TargetDir@/installerbase.exe";
             } else if (installer.value("os") == "x11") {
@@ -2146,14 +2153,16 @@
                 // Use either of the following (not both):
 
                 // component.installerbaseBinaryPath = "@TargetDir@/installerbase";
-                if (installer.versionMatches(component.ifwVersion, "<4.8.0"))
+                if (installer.versionMatches(component.ifwVersion, "<4.8.0")) {
                     component.installerbaseBinaryPath = "@TargetDir@/MaintenanceTool.app";
-                else
+                } else {
+                    updateResourceFilePath += "/tmpMaintenanceToolApp";
                     component.installerbaseBinaryPath = "@TargetDir@/tmpMaintenanceToolApp/MaintenanceTool.app";
+                }
             }
             installer.setInstallerBaseBinary(component.installerbaseBinaryPath);
 
-            var updateResourceFilePath = installer.value("TargetDir") + "/update.rcc";
+            updateResourceFilePath += "/update.rcc";
             installer.setValue("DefaultResourceReplacement", updateResourceFilePath);
         }
     }
@@ -2161,10 +2170,11 @@
     Component.prototype.createOperationsForArchive = function(archive)
     {
         // IFW versions 4.8.1 onwards supports extracting the maintenance tool to a folder.
-        // It is a good practice to extract the maintenance tool to a folder, so it won't
-        // interfere the current running maintenance tool. As the last step of the
+        // It is a good practice to extract the maintenance tool to a folder in macOs, so
+        // it won't interfere the current running maintenance tool. As the last step of the
         // installation, IFW will move the maintenance tool to the root of the installation.
-        if (installer.versionMatches(component.ifwVersion, "<4.8.0"))
+        // Windows is using deferred update for the maintenance tool, and Linux inode.
+        if (installer.versionMatches(component.ifwVersion, "<4.8.0") || (installer.value("os") != "mac"))
             component.createOperationsForArchive(archive)
         else
             component.addOperation("Extract", archive, "@TargetDir@/tmpMaintenanceToolApp");

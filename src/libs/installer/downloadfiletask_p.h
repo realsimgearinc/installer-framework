@@ -1,30 +1,7 @@
-/**************************************************************************
-**
-** Copyright (C) 2017 The Qt Company Ltd.
-** Contact: https://www.qt.io/licensing/
-**
-** This file is part of the Qt Installer Framework.
-**
-** $QT_BEGIN_LICENSE:GPL-EXCEPT$
-** Commercial License Usage
-** Licensees holding valid commercial Qt licenses may use this file in
-** accordance with the commercial license agreement provided with the
-** Software or, alternatively, in accordance with the terms contained in
-** a written agreement between you and The Qt Company. For licensing terms
-** and conditions see https://www.qt.io/terms-conditions. For further
-** information use the contact form at https://www.qt.io/contact-us.
-**
-** GNU General Public License Usage
-** Alternatively, this file may be used under the terms of the GNU
-** General Public License version 3 as published by the Free Software
-** Foundation with exceptions as appearing in the file LICENSE.GPL3-EXCEPT
-** included in the packaging of this file. Please review the following
-** information to ensure the GNU General Public License requirements will
-** be met: https://www.gnu.org/licenses/gpl-3.0.html.
-**
-** $QT_END_LICENSE$
-**
-**************************************************************************/
+/* Copyright (C) 2026 The Qt Company Ltd.
+ *
+ * SPDX-License-Identifier: LicenseRef-Qt-Commercial OR GPL-3.0-only WITH Qt-GPL-exception-1.0
+*/
 
 #ifndef DOWNLOADFILETASK_P_H
 #define DOWNLOADFILETASK_P_H
@@ -36,6 +13,7 @@
 #include <QNetworkAccessManager>
 #include <QNetworkReply>
 #include <QNetworkRequest>
+#include <QNetworkInformation>
 #include <QTimer>
 
 #include <memory>
@@ -54,17 +32,20 @@ struct Data
     Data()
         : file(Q_NULLPTR)
         , observer(Q_NULLPTR)
+        , rangeRequestSent(false)
     {}
 
     Data(const FileTaskItem &fti)
         : taskItem(fti)
         , file(Q_NULLPTR)
         , observer(new FileTaskObserver(QCryptographicHash::Sha1))
+        , rangeRequestSent(false)
     {}
 
     FileTaskItem taskItem;
     std::unique_ptr<QFile> file;
     std::unique_ptr<FileTaskObserver> observer;
+    bool rangeRequestSent;
 };
 
 class Downloader : public QObject
@@ -77,25 +58,45 @@ public:
     ~Downloader();
 
     void download(QFutureInterface<FileTaskResult> &fi, const QList<FileTaskItem> &items,
-        QNetworkProxyFactory *networkProxyFactory);
+        QNetworkProxyFactory *networkProxyFactory, const bool progressValueInBytes);
 
 signals:
     void finished();
+    void progressChanged(const quint64 progress);
+    void fileDownloaded(const QString &fileName, const QString &componentName);
+    void networkDisconnected();
 
 private slots:
     void doDownload();
     void onReadyRead();
-    void onFinished(QNetworkReply *reply);
+    void onFinished();
     void errorOccurred(QNetworkReply::NetworkError error);
     void onSslErrors(const QList<QSslError> &sslErrors);
     void onDownloadProgress(qint64 bytesReceived, qint64 bytesTotal);
     void onAuthenticationRequired(QNetworkReply *reply, QAuthenticator *authenticator);
     void onProxyAuthenticationRequired(const QNetworkProxy &proxy, QAuthenticator *authenticator);
     void onTimeout();
+    void onReachabilityChanged(QNetworkInformation::Reachability newReachability);
+
+protected:
+    void timerEvent(QTimerEvent *event);
 
 private:
     bool testCanceled();
+    void shutDown();
     QNetworkReply *startDownload(const FileTaskItem &item);
+    void connectNetworkReply(QNetworkReply *reply);
+    void disconnectNetworkReply(QNetworkReply *reply);
+    void resumeDownload();
+
+    void runDownloadDeadlineTimer();
+    void stopDownloadDeadlineTimer();
+    void setDownloadPaused(bool paused);
+    bool isDownloadPaused();
+    void setDownloadResumed(bool resumed);
+    bool isDownloadResumed();
+    void updateBytesDownloadedBeforeResume(qint64 bytes);
+    void updateTotalBytesDownloadedBeforeResume();
 
 private:
     QFutureInterface<FileTaskResult> *m_futureInterface;
@@ -106,6 +107,12 @@ private:
     QList<FileTaskItem> m_items;
     QMultiHash<QNetworkReply*, QUrl> m_redirects;
     std::unordered_map<QNetworkReply*, std::unique_ptr<Data>> m_downloads;
+    qint64 m_progress;
+    QBasicTimer m_downloadDeadlineTimer;
+    int m_downloadDeadlineTimerInterval;
+    bool m_downloadPaused;
+    bool m_downloadResumed;
+    bool m_progressValueInBytes;
 };
 
 }   // namespace QInstaller

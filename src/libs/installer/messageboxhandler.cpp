@@ -1,30 +1,7 @@
-/**************************************************************************
-**
-** Copyright (C) 2023 The Qt Company Ltd.
-** Contact: https://www.qt.io/licensing/
-**
-** This file is part of the Qt Installer Framework.
-**
-** $QT_BEGIN_LICENSE:GPL-EXCEPT$
-** Commercial License Usage
-** Licensees holding valid commercial Qt licenses may use this file in
-** accordance with the commercial license agreement provided with the
-** Software or, alternatively, in accordance with the terms contained in
-** a written agreement between you and The Qt Company. For licensing terms
-** and conditions see https://www.qt.io/terms-conditions. For further
-** information use the contact form at https://www.qt.io/contact-us.
-**
-** GNU General Public License Usage
-** Alternatively, this file may be used under the terms of the GNU
-** General Public License version 3 as published by the Free Software
-** Foundation with exceptions as appearing in the file LICENSE.GPL3-EXCEPT
-** included in the packaging of this file. Please review the following
-** information to ensure the GNU General Public License requirements will
-** be met: https://www.gnu.org/licenses/gpl-3.0.html.
-**
-** $QT_END_LICENSE$
-**
-**************************************************************************/
+/* Copyright (C) 2026 The Qt Company Ltd.
+ *
+ * SPDX-License-Identifier: LicenseRef-Qt-Commercial OR GPL-3.0-only WITH Qt-GPL-exception-1.0
+*/
 
 #include "messageboxhandler.h"
 
@@ -470,6 +447,23 @@ bool MessageBoxHandler::askAnswerFromUser(QMessageBox::StandardButton &selectedB
 
     QString answer;
     stream.readLineInto(&answer);
+
+    // Handles user-friendly CLI input like y/n/yes/no
+    if (answer.compare(QStringLiteral("Yes"), Qt::CaseInsensitive) == 0 ||
+        answer.compare(QStringLiteral("y"), Qt::CaseInsensitive) == 0) {
+        if (availableButtons & QMessageBox::Yes) {
+            selectedButton = QMessageBox::Yes;
+            return true;
+        }
+    }
+
+    if (answer.compare(QStringLiteral("No"), Qt::CaseInsensitive) == 0 ||
+        answer.compare(QStringLiteral("n"), Qt::CaseInsensitive) == 0) {
+        if (availableButtons & QMessageBox::No) {
+            selectedButton = QMessageBox::No;
+            return true;
+        }
+    }
 
     const QMetaObject metaObject = QMessageBox::staticMetaObject;
     int enumIndex = metaObject.indexOfEnumerator("StandardButton");

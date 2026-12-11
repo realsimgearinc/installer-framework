@@ -1,30 +1,7 @@
-/**************************************************************************
-**
-** Copyright (C) 2024 The Qt Company Ltd.
-** Contact: https://www.qt.io/licensing/
-**
-** This file is part of the Qt Installer Framework.
-**
-** $QT_BEGIN_LICENSE:GPL-EXCEPT$
-** Commercial License Usage
-** Licensees holding valid commercial Qt licenses may use this file in
-** accordance with the commercial license agreement provided with the
-** Software or, alternatively, in accordance with the terms contained in
-** a written agreement between you and The Qt Company. For licensing terms
-** and conditions see https://www.qt.io/terms-conditions. For further
-** information use the contact form at https://www.qt.io/contact-us.
-**
-** GNU General Public License Usage
-** Alternatively, this file may be used under the terms of the GNU
-** General Public License version 3 as published by the Free Software
-** Foundation with exceptions as appearing in the file LICENSE.GPL3-EXCEPT
-** included in the packaging of this file. Please review the following
-** information to ensure the GNU General Public License requirements will
-** be met: https://www.gnu.org/licenses/gpl-3.0.html.
-**
-** $QT_END_LICENSE$
-**
-**************************************************************************/
+/* Copyright (C) 2026 The Qt Company Ltd.
+ *
+ * SPDX-License-Identifier: LicenseRef-Qt-Commercial OR GPL-3.0-only WITH Qt-GPL-exception-1.0
+*/
 #include "metadatajob.h"
 
 #include "metadatajob_p.h"
@@ -260,7 +237,7 @@ void MetadataJob::doStart()
                         continue;
 
                     QString url;
-                    url = repo.url().toString() + updateFilePath;
+                    url = repo.url().toString(QUrl::StripTrailingSlash) + updateFilePath;
                     if (!m_core->value(scUrlQueryString).isEmpty())
                         url += m_core->value(scUrlQueryString) + QLatin1Char('&');
                     // also append a random string to avoid proxy caches
@@ -501,24 +478,8 @@ void MetadataJob::xmlTaskFinished()
     } catch (const AuthenticationRequiredException &e) {
         if (e.type() == AuthenticationRequiredException::Type::Proxy) {
             qCWarning(QInstaller::lcInstallerInstallLog) << e.message();
-            QString username;
-            QString password;
-            const QNetworkProxy proxy = e.proxy();
-            if (m_core->isCommandLineInstance()) {
-                qCDebug(QInstaller::lcInstallerInstallLog).noquote() << QString::fromLatin1("The proxy %1:%2 requires a username and password").arg(proxy.hostName(), proxy.port());
-                askForCredentials(&username, &password, QLatin1String("Username: "), QLatin1String("Password: "));
-            } else {
-                ProxyCredentialsDialog proxyCredentials(proxy);
-                if (proxyCredentials.exec() == QDialog::Accepted) {
-                    username = proxyCredentials.userName();
-                    password = proxyCredentials.password();
-                }
-            }
-            if (!username.isEmpty()) {
-                qCDebug(QInstaller::lcInstallerInstallLog) << "Retrying with new credentials ...";
-                PackageManagerProxyFactory *factory = m_core->proxyFactory();
-
-                factory->setProxyCredentials(proxy, username, password);
+            PackageManagerProxyFactory *factory = m_core->proxyFactory();
+            if (factory->askProxyCredentials(e.proxy())) {
                 m_core->setProxyFactory(factory);
                 status = XmlDownloadRetry;
             } else {
@@ -583,6 +544,9 @@ void MetadataJob::xmlTaskFinished()
     } catch (const TaskException &e) {
         reset();
         emitFinishedWithError(QInstaller::DownloadError, e.message());
+    } catch (const MetaDownloadException &e) {
+        reset();
+        emitFinishedWithError(QInstaller::MetaDownloadError, e.message());
     } catch (const QUnhandledException &e) {
         reset();
         emitFinishedWithError(QInstaller::DownloadError, QLatin1String(e.what()));
@@ -653,7 +617,10 @@ void MetadataJob::metadataTaskFinished()
                 emit infoMessage(this, tr("Extracting meta information..."));
                 foreach (const FileTaskResult &result, m_metadataResult) {
                     const FileTaskItem item = result.value(TaskRole::TaskItem).value<FileTaskItem>();
-                    if (result.value(TaskRole::ChecksumMismatch).toBool()) {
+                    QByteArray observedChecksum = result.value(TaskRole::Checksum).toByteArray().toHex();
+                    QByteArray expectedCheckSum = item.value(TaskRole::Checksum).toByteArray();
+
+                    if (!expectedCheckSum.isEmpty() && observedChecksum != expectedCheckSum) {
                         QString mismatchMessage = tr("Checksum mismatch detected for \"%1\".")
                                 .arg(item.value(TaskRole::SourceFile).toString());
                         if (m_core->settings().allowUnstableComponents()) {
@@ -770,19 +737,19 @@ void MetadataJob::resetCompressedFetch()
     setErrorString(QString());
 
     try {
-        foreach (QFutureWatcher<void> *const watcher, m_unzipTasks.keys()) {
-            watcher->cancel();
-            watcher->deleteLater();
+        for (auto it = m_unzipTasks.cbegin(); it != m_unzipTasks.cend(); ++it) {
+            it.key()->cancel();
+            it.key()->deleteLater();
         }
-        foreach (QObject *const object, m_unzipTasks)
+        for (QObject *const object : std::as_const(m_unzipTasks))
             object->deleteLater();
         m_unzipTasks.clear();
 
-        foreach (QFutureWatcher<void> *const watcher, m_unzipRepositoryTasks.keys()) {
-            watcher->cancel();
-            watcher->deleteLater();
+        for (auto it = m_unzipRepositoryTasks.cbegin(); it != m_unzipRepositoryTasks.cend(); ++it) {
+            it.key()->cancel();
+            it.key()->deleteLater();
         }
-        foreach (QObject *const object, m_unzipRepositoryTasks)
+        for (QObject *const object : std::as_const(m_unzipRepositoryTasks))
             object->deleteLater();
         m_unzipRepositoryTasks.clear();
     } catch (...) {}
@@ -983,7 +950,7 @@ MetadataJob::Status MetadataJob::findCachedUpdatesFile(const Repository &reposit
 
     FileTaskItem cachedMetaTaskItem(fileUrl, targetPath);
     cachedMetaTaskItem.insert(TaskRole::UserRole, QVariant::fromValue(repository));
-    const FileTaskResult cachedMetaTaskResult(targetPath, repository.xmlChecksum(), cachedMetaTaskItem, false);
+    const FileTaskResult cachedMetaTaskResult(targetPath, repository.xmlChecksum(), cachedMetaTaskItem);
 
     bool isCached = false;
     const Status status = refreshCacheItem(cachedMetaTaskResult, repository.xmlChecksum(), &isCached);
@@ -1021,11 +988,13 @@ QSet<Repository> MetadataJob::getRepositories()
 
     // Fetch repositories under archive which are selected in UI.
     // If repository is already fetched, do not fetch it again.
-    for (const RepositoryCategory &repositoryCategory : m_core->settings().repositoryCategories()) {
+    QSet<RepositoryCategory> repositoryCategories = m_core->settings().repositoryCategories();
+    for (const RepositoryCategory &repositoryCategory : std::as_const(repositoryCategories)) {
         if (!repositoryCategory.isEnabled())
             continue;
 
-        for (const Repository &repository : repositoryCategory.repositories()) {
+        QSet<Repository> repositoriesinCategory = repositoryCategory.repositories();
+        for (const Repository &repository : std::as_const(repositoriesinCategory)) {
             if (!m_fetchedCategorizedRepositories.contains(repository))
                 repositories.insert(repository);
         }

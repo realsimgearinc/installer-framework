@@ -1,30 +1,7 @@
-/**************************************************************************
-**
-** Copyright (C) 2024 The Qt Company Ltd.
-** Contact: https://www.qt.io/licensing/
-**
-** This file is part of the Qt Installer Framework.
-**
-** $QT_BEGIN_LICENSE:GPL-EXCEPT$
-** Commercial License Usage
-** Licensees holding valid commercial Qt licenses may use this file in
-** accordance with the commercial license agreement provided with the
-** Software or, alternatively, in accordance with the terms contained in
-** a written agreement between you and The Qt Company. For licensing terms
-** and conditions see https://www.qt.io/terms-conditions. For further
-** information use the contact form at https://www.qt.io/contact-us.
-**
-** GNU General Public License Usage
-** Alternatively, this file may be used under the terms of the GNU
-** General Public License version 3 as published by the Free Software
-** Foundation with exceptions as appearing in the file LICENSE.GPL3-EXCEPT
-** included in the packaging of this file. Please review the following
-** information to ensure the GNU General Public License requirements will
-** be met: https://www.gnu.org/licenses/gpl-3.0.html.
-**
-** $QT_END_LICENSE$
-**
-**************************************************************************/
+/* Copyright (C) 2026 The Qt Company Ltd.
+ *
+ * SPDX-License-Identifier: LicenseRef-Qt-Commercial OR GPL-3.0-only WITH Qt-GPL-exception-1.0
+*/
 
 #include "extractarchiveoperation_p.h"
 
@@ -174,6 +151,7 @@ bool ExtractArchiveOperation::performOperation()
     //    -<filename>.txt (file)
 
     QStringList files = callback.extractedFiles();
+    addParentFolders(targetDir, files);
 
     QString installDir = targetDir;
     // If we have package manager in use (normal installer run) then use
@@ -327,6 +305,31 @@ bool ExtractArchiveOperation::prepareForFile(const QString &filename)
     }
     m_backupFiles.append(qMakePair(filename, backup));
     return true;
+}
+
+void ExtractArchiveOperation::addParentFolders(const QString &componentDirectory, QStringList &files)
+{
+    // Add parent folders, until targetdir is reached, to the list of files which is used when
+    // figuring out what needs to be removed when uninstalling component. When the archive operation
+    // in component's xml overrides extract operation, install folders would be missing without
+    // separate addition, if multiple components contains the same folders.
+    if (!packageManager())
+        return;
+    QDir componentDir(componentDirectory);
+    QDir installDir(packageManager()->value(scTargetDir));
+    if (componentDir == installDir)
+        return;
+    QString componentAbsolutePath = QDir::toNativeSeparators(componentDir.absolutePath());
+    if (componentAbsolutePath.startsWith(QDir::toNativeSeparators(installDir.absolutePath()))) {
+        if (!files.contains(componentAbsolutePath))
+            files.append(componentAbsolutePath);
+        while (componentDir.cdUp() && componentDir != installDir) {
+            componentAbsolutePath = QDir::toNativeSeparators(componentDir.absolutePath());
+            if (files.contains(componentAbsolutePath))
+                continue;
+            files.append(componentAbsolutePath);
+        }
+    }
 }
 
 bool ExtractArchiveOperation::testOperation()

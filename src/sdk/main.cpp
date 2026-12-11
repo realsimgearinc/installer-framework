@@ -1,30 +1,7 @@
-/**************************************************************************
-**
-** Copyright (C) 2022 The Qt Company Ltd.
-** Contact: https://www.qt.io/licensing/
-**
-** This file is part of the Qt Installer Framework.
-**
-** $QT_BEGIN_LICENSE:GPL-EXCEPT$
-** Commercial License Usage
-** Licensees holding valid commercial Qt licenses may use this file in
-** accordance with the commercial license agreement provided with the
-** Software or, alternatively, in accordance with the terms contained in
-** a written agreement between you and The Qt Company. For licensing terms
-** and conditions see https://www.qt.io/terms-conditions. For further
-** information use the contact form at https://www.qt.io/contact-us.
-**
-** GNU General Public License Usage
-** Alternatively, this file may be used under the terms of the GNU
-** General Public License version 3 as published by the Free Software
-** Foundation with exceptions as appearing in the file LICENSE.GPL3-EXCEPT
-** included in the packaging of this file. Please review the following
-** information to ensure the GNU General Public License requirements will
-** be met: https://www.gnu.org/licenses/gpl-3.0.html.
-**
-** $QT_END_LICENSE$
-**
-**************************************************************************/
+/* Copyright (C) 2026 The Qt Company Ltd.
+ *
+ * SPDX-License-Identifier: LicenseRef-Qt-Commercial OR GPL-3.0-only WITH Qt-GPL-exception-1.0
+*/
 
 #include "constants.h"
 #include "commandlineparser.h"
@@ -38,12 +15,7 @@
 #include <utils.h>
 #include <loggingutils.h>
 
-#ifdef IFW_LIB7Z
-#include <7zVersion.h>
-#endif
-#ifdef IFW_LIBARCHIVE
 #include <archive.h>
-#endif
 
 #include <QCommandLineParser>
 #include <QDateTime>
@@ -66,7 +38,7 @@
 #define SHA "Installer Framework SHA1: " QUOTE(_GIT_SHA1_)
 static const char PLACEHOLDER[32] = "MY_InstallerCreateDateTime_MY";
 
-#ifdef Q_OS_WIN
+#if defined Q_OS_WIN || defined Q_OS_MACOS
 static void cleanupUpdate(const CommandLineParser &parser, bool *exit)
 {
     QString cleanupPath;
@@ -85,8 +57,9 @@ static void cleanupUpdate(const CommandLineParser &parser, bool *exit)
     if (cleanupOption.isEmpty())
         return;
 
-    // Since Windows does not support that the maintenance tool deletes itself we
+    // Windows does not support that the maintenance tool deletes itself we
     // remove the old executable here after update (as the new maintenance tool).
+    // In macos we delete the updater which has updated newer version of maintenance tool.
     if (!cleanupPath.isEmpty()) {
         QFile fileToRemove(cleanupPath);
         // Give up after 120 seconds if the old process has not exited and released the file
@@ -189,12 +162,7 @@ int main(int argc, char *argv[])
 
         if (parser.isSet(CommandLineOptions::scVersionLong)) {
             std::cout << VERSION << std::endl << BUILDDATE << std::endl << SHA << std::endl;
-#ifdef IFW_LIB7Z
-            std::cout << "LZMA SDK version: " << MY_VERSION << std::endl;
-#endif
-#ifdef IFW_LIBARCHIVE
             std::cout << "Libarchive version: " << archive_version_details() << std::endl;
-#endif
             const QDateTime dateTime = QDateTime::fromString(QLatin1String(PLACEHOLDER),
                 QLatin1String("yyyy-MM-dd - HH:mm:ss"));
             if (dateTime.isValid())
@@ -209,7 +177,7 @@ int main(int argc, char *argv[])
         return help ? EXIT_SUCCESS : EXIT_FAILURE;
     }
 
-#ifdef Q_OS_WIN
+#if defined Q_OS_WIN || defined Q_OS_MACOS
     {
         bool exit = false;
         cleanupUpdate(parser, &exit);
@@ -340,7 +308,10 @@ int main(int argc, char *argv[])
             return CommandLineInterface(argc, argv).removeInstallation();
         } else if (parser.positionalArguments().contains(CommandLineOptions::scCreateOfflineShort)
                 || parser.positionalArguments().contains(CommandLineOptions::scCreateOfflineLong)) {
-            return CommandLineInterface(argc, argv).createOfflineInstaller();
+            bool createHybrid = parser.isSet(CommandLineOptions::scCreateHybridShort)
+                || parser.isSet(CommandLineOptions::scCreateHybridLong);
+            return CommandLineInterface(argc, argv).createOfflineInstaller
+                (createHybrid ? QInstaller::PackageManagerCore::Hybrid : QInstaller::PackageManagerCore::NonHybrid);
         } else if (parser.positionalArguments().contains(CommandLineOptions::scClearCacheShort)
                 || parser.positionalArguments().contains(CommandLineOptions::scClearCacheLong)) {
             return CommandLineInterface(argc, argv).clearLocalCache();

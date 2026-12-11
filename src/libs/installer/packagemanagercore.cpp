@@ -1,30 +1,7 @@
-/**************************************************************************
-**
-** Copyright (C) 2024 The Qt Company Ltd.
-** Contact: https://www.qt.io/licensing/
-**
-** This file is part of the Qt Installer Framework.
-**
-** $QT_BEGIN_LICENSE:GPL-EXCEPT$
-** Commercial License Usage
-** Licensees holding valid commercial Qt licenses may use this file in
-** accordance with the commercial license agreement provided with the
-** Software or, alternatively, in accordance with the terms contained in
-** a written agreement between you and The Qt Company. For licensing terms
-** and conditions see https://www.qt.io/terms-conditions. For further
-** information use the contact form at https://www.qt.io/contact-us.
-**
-** GNU General Public License Usage
-** Alternatively, this file may be used under the terms of the GNU
-** General Public License version 3 as published by the Free Software
-** Foundation with exceptions as appearing in the file LICENSE.GPL3-EXCEPT
-** included in the packaging of this file. Please review the following
-** information to ensure the GNU General Public License requirements will
-** be met: https://www.gnu.org/licenses/gpl-3.0.html.
-**
-** $QT_END_LICENSE$
-**
-**************************************************************************/
+/* Copyright (C) 2026 The Qt Company Ltd.
+ *
+ * SPDX-License-Identifier: LicenseRef-Qt-Commercial OR GPL-3.0-only WITH Qt-GPL-exception-1.0
+*/
 #include "packagemanagercore.h"
 #include "packagemanagercore_p.h"
 
@@ -42,7 +19,6 @@
 #include "qprocesswrapper.h"
 #include "qsettingswrapper.h"
 #include "remoteclient.h"
-#include "remotefileengine.h"
 #include "settings.h"
 #include "installercalculator.h"
 #include "uninstallercalculator.h"
@@ -73,16 +49,10 @@
 #include <QFileDialog>
 #include <QRegularExpression>
 #include <QtConcurrentFilter>
+#include <QStandardPaths>
 
 #include "sysinfo.h"
 #include "updateoperationfactory.h"
-
-#ifdef Q_OS_WIN
-#include "qt_windows.h"
-#include <limits>
-#endif
-
-#include <QStandardPaths>
 
 /*!
     \namespace QInstaller
@@ -641,6 +611,15 @@ QStringList PackageManagerCore::givenArguments() const
 {
     return m_arguments;
 }
+
+/*!
+    Returns \c true if installation is hybrid.
+    \sa createOfflineInstaller()
+*/
+bool PackageManagerCore::isHybridInstaller() const
+{
+    return d->isHybridInstaller();
+}
 /*!
     \deprecated [4.5] Use recalculateAllComponents() instead.
 
@@ -801,7 +780,7 @@ void PackageManagerCore::setAutoConfirmCommand()
 /*!
     Returns the size of the component \a component as \a value.
 */
-quint64 PackageManagerCore::size(QInstaller::Component *component, const QString &value) const
+quint64 PackageManagerCore::size(const QInstaller::Component *component, const QString &value) const
 {
     if (component->installAction() == ComponentModelHelper::Install)
         return component->value(value).toLongLong();
@@ -812,12 +791,26 @@ quint64 PackageManagerCore::size(QInstaller::Component *component, const QString
    \sa {installer::requiredDiskSpace}{installer.requiredDiskSpace}
    \sa requiredTemporaryDiskSpace()
  */
-quint64 PackageManagerCore::requiredDiskSpace() const
+qint64 PackageManagerCore::requiredDiskSpace() const
 {
-    quint64 result = 0;
+    qint64 result = 0;
 
     foreach (QInstaller::Component *component, orderedComponentsToInstall())
         result += size(component, isOfflineGenerator() ? scCompressedSize : scUncompressedSize);
+
+    QSet<QString> componentsToUninstall = componentsToUninstallNames();
+    for (const QString &componentName : std::as_const(componentsToUninstall)) {
+        const QInstaller::Component *component = componentByName(componentName);
+        if (!component)
+            continue;
+        result -= component->value(scUncompressedSize).toLongLong();
+    }
+
+    // if we create offline installer, take current executable size into account
+    if (isOfflineGenerator())
+        result += QFile(QCoreApplication::applicationFilePath()).size();
+    else
+        result += d->installationResourcesSpace();
 
     return result;
 }
@@ -847,19 +840,15 @@ int PackageManagerCore::downloadNeededArchives(double partProgressSize)
 {
     Q_ASSERT(partProgressSize >= 0 && partProgressSize <= 1);
 
-    QList<DownloadItem> archivesToDownload;
+    QList<QPair<QString, QString> > archivesToDownload;
     quint64 archivesToDownloadTotalSize = 0;
     QList<Component*> neededComponents = orderedComponentsToInstall();
     foreach (Component *component, neededComponents) {
         // collect all archives to be downloaded
         const QStringList toDownload = component->downloadableArchives();
-        bool checkSha1CheckSum = (component->value(scCheckSha1CheckSum).toLower() == scTrue);
         foreach (const QString &versionFreeString, toDownload) {
-            DownloadItem item;
-            item.checkSha1CheckSum = checkSha1CheckSum;
-            item.fileName = scInstallerPrefixWithTwoArgs.arg(component->name(), versionFreeString);
-            item.sourceUrl = scThreeArgs.arg(component->repositoryUrl().toString(), component->name(), versionFreeString);
-            archivesToDownload.push_back(item);
+            archivesToDownload.push_back(qMakePair(scInstallerPrefixWithTwoArgs.arg(component->name(), versionFreeString),
+                scThreeArgs.arg(component->repositoryUrl().toString(), component->name(), versionFreeString)));
         }
         archivesToDownloadTotalSize += component->value(scCompressedSize).toULongLong();
     }
@@ -876,7 +865,7 @@ int PackageManagerCore::downloadNeededArchives(double partProgressSize)
     archivesJob.setExpectedTotalSize(archivesToDownloadTotalSize);
     connect(this, &PackageManagerCore::installationInterrupted, &archivesJob, &Job::cancel);
     connect(&archivesJob, &DownloadArchivesJob::outputTextChanged,
-            ProgressCoordinator::instance(), &ProgressCoordinator::emitLabelAndDetailTextChanged);
+            ProgressCoordinator::instance(), &ProgressCoordinator::emitDetailTextChanged);
     connect(&archivesJob, &DownloadArchivesJob::downloadStatusChanged,
             ProgressCoordinator::instance(), &ProgressCoordinator::additionalProgressStatusChanged);
 
@@ -1083,12 +1072,15 @@ QString PackageManagerCore::readConsoleLine(const QString &title, qint64 maxlen)
 {
     if (!isCommandLineInstance())
         return QString();
+
+    if (!title.isEmpty())
+        qDebug() << title;
+
     if (LoggingHandler::instance().outputRedirected()) {
         throw Error(tr("User input is required but the output "
             "device is not associated with a terminal."));
     }
-    if (!title.isEmpty())
-        qDebug() << title;
+
     QTextStream stream(stdin);
     QString input;
     stream.readLineInto(&input, maxlen);
@@ -1212,7 +1204,7 @@ QString PackageManagerCore::targetDirWarning(const QString &targetDirectory) con
 
     target.setPath(target.canonicalPath());
     if (!target.path().isEmpty() && (target == QDir::root() || target == QDir::home())) {
-        return tr("As the install directory is completely deleted, installing in %1 is forbidden.")
+        return tr("As the install directory is completely deleted on uninstall, installing in %1 is forbidden.")
             .arg(QDir::toNativeSeparators(target.path()));
     }
 
@@ -1545,7 +1537,8 @@ bool PackageManagerCore::fetchLocalPackagesTree()
 
     std::function<void(QList<LocalPackage> *, bool)> loadLocalPackages;
     loadLocalPackages = [&](QList<LocalPackage> *treeNamePackages, bool firstRun) {
-        foreach (auto &package, (firstRun ? installedPackages.values() : *treeNamePackages)) {
+        auto packageValues = installedPackages.values();
+        for (auto &package : (firstRun ? packageValues : *treeNamePackages)) {
             if (firstRun && !package.treeName.first.isEmpty()) {
                 // Package has a tree name, leave for later
                 treeNamePackages->append(package);
@@ -1989,6 +1982,56 @@ bool PackageManagerCore::removeWizardPageItem(Component *component, const QStrin
 }
 
 /*!
+    \fn QInstaller::PackageManagerCore::addWizardPageWarning(const QString &message,
+    PackageManagerCore::WizardPage page, const QString &id, int position)
+
+    Adds a warning label into the installer's GUI wizard. The label is added on
+    \a page ordered by \a position number. If several widgets are added to the same
+    page, the widget with lower \a position number will be inserted on top. The label
+    is identified with \a id.
+
+    See \l{Controller Scripting} for the possible values of \a page.
+
+    If the installation is not a command line install, returns \c true and emits the
+    wizardPageWarningInsertionRequested() signal.
+
+    \sa {installer::addWizardPageWarning}{installer.addWizardPageWarning}
+    \sa removeWizardPageWarning(), wizardPageWarningInsertionRequested()
+*/
+
+bool PackageManagerCore::addWizardPageWarning(const QString &message, PackageManagerCore::WizardPage page, const QString &id, int position)
+{
+    if (!isCommandLineInstance()) {
+        emit wizardPageWarningInsertionRequested(message, static_cast<WizardPage>(page), id, position);
+        return true;
+    } else {
+        qCDebug(QInstaller::lcDeveloperBuild) << "Headless installation: skip warning page item addition: " << id;
+    }
+    return false;
+}
+
+/*!
+    \fn QInstaller::PackageManagerCore::removeWizardPageWarning(const QString &id)
+
+    Removes the widget with the identification \a id, previously added to the
+    installer's wizard by addWizardPageWarning().
+
+    If the installation is not a command line install, returns \c true and
+    emits the wizardPageWarningRemovalRequested() signal.
+
+    \sa {installer::removeWizardPageWarning}{installer.removeWizardPageWarning}
+    \sa addWizardPageWarning()
+*/
+bool PackageManagerCore::removeWizardPageWarning(const QString &id)
+{
+    if (!isCommandLineInstance()) {
+        emit wizardPageWarningRemovalRequested(id);
+        return true;
+    }
+    return false;
+}
+
+/*!
     Registers additional \a repositories.
 
     \sa {installer::addUserRepositories}{installer.addUserRepositories}
@@ -2365,7 +2408,7 @@ QList<ComponentAlias *> PackageManagerCore::aliasesMarkedForInstallation() const
     \sa {installer::calculateComponentsToInstall}{installer.calculateComponentsToInstall}
 
 */
-bool PackageManagerCore::calculateComponentsToInstall() const
+bool PackageManagerCore::calculateComponentsToInstall()
 {
     emit aboutCalculateComponentsToInstall();
 
@@ -2385,6 +2428,14 @@ bool PackageManagerCore::calculateComponentsToInstall() const
 QList<Component*> PackageManagerCore::orderedComponentsToInstall() const
 {
     return d->installerCalculator()->resolvedComponents();
+}
+
+/*!
+    Returns an ordered list of component names to install. The list can be empty.
+*/
+QSet<QString> PackageManagerCore::componentsToInstallNames() const
+{
+    return d->installerCalculator()->resolvedComponentNames();
 }
 
 /*!
@@ -2419,14 +2470,16 @@ QString PackageManagerCore::componentResolveReasons() const
         QMap<QString, QStringList> orderedUninstallReasons;
         htmlOutput.append(QString::fromLatin1("<h3>%1</h3><ul>").arg(tr("Components about to "
             "be removed:")));
-        foreach (Component *component, componentsToRemove) {
+        for (const Component *component : std::as_const(componentsToRemove)) {
             const QString reason = uninstallReason(component);
             QStringList value = orderedUninstallReasons.value(reason);
             orderedUninstallReasons.insert(reason, value << component->name());
         }
-        for (auto &reason : orderedUninstallReasons.keys()) {
+        for (auto it = orderedUninstallReasons.cbegin(); it != orderedUninstallReasons.cend(); ++it) {
+            QString reason = it.key();
             htmlOutput.append(QString::fromLatin1("<h4>%1</h4><ul>").arg(reason));
-            foreach (const QString componentName, orderedUninstallReasons.value(reason))
+            QStringList components = orderedUninstallReasons.value(reason);
+            for (const QString &componentName : std::as_const(components))
                 htmlOutput.append(QString::fromLatin1("<li> %1 </li>").arg(componentName));
             htmlOutput.append(QLatin1String("</ul>"));
         }
@@ -2456,7 +2509,7 @@ QString PackageManagerCore::componentResolveReasons() const
 
     \sa {installer::calculateComponentsToUninstall}{installer.calculateComponentsToUninstall}
 */
-bool PackageManagerCore::calculateComponentsToUninstall() const
+bool PackageManagerCore::calculateComponentsToUninstall()
 {
     emit aboutCalculateComponentsToUninstall();
 
@@ -2496,6 +2549,14 @@ bool PackageManagerCore::calculateComponentsToUninstall() const
 QList<Component *> PackageManagerCore::componentsToUninstall() const
 {
     return d->uninstallerCalculator()->resolvedComponents();
+}
+
+/*!
+    Returns an ordered list of component names to uninstall. The list can be empty.
+*/
+QSet<QString> PackageManagerCore::componentsToUninstallNames() const
+{
+    return d->uninstallerCalculator()->resolvedComponentNames();
 }
 
 /*!
@@ -2539,7 +2600,7 @@ QString PackageManagerCore::installReason(Component *component) const
         \li The components autodependencies are uninstalled.
     \endlist
 */
-QString PackageManagerCore::uninstallReason(Component *component) const
+QString PackageManagerCore::uninstallReason(const Component *component) const
 {
     return d->uninstallerCalculator()->resolutionText(component);
 }
@@ -2735,7 +2796,8 @@ bool PackageManagerCore::listAvailablePackages(const QString &regexp, const QHas
         const QModelIndex &idx = model->indexFromComponentName(component->treeName());
         if (idx.isValid() && re.match(name).hasMatch()) {
             bool ignoreComponent = false;
-            for (auto &key : filters.keys()) {
+            for (auto it = filters.cbegin(); it != filters.cend(); ++it) {
+                QString key = it.key();
                 const QString elementValue = component->value(key);
                 QRegularExpression elementRegexp(filters.value(key));
                 elementRegexp.setPatternOptions(QRegularExpression::CaseInsensitiveOption);
@@ -3076,7 +3138,8 @@ void PackageManagerCore::clearLicenses()
 QHash<QString, QMap<QString, QString>> PackageManagerCore::sortedLicenses()
 {
     QHash<QString, QMap<QString, QString>> priorityHash;
-    for (QString licenseName : d->m_licenseItems.keys()) {
+    for (auto it = d->m_licenseItems.constBegin(); it != d->m_licenseItems.constEnd(); ++it) {
+        const QString &licenseName = it.key();
         QMap<QString, QString> licenses;
         QString priority = d->m_licenseItems.value(licenseName).value(QLatin1String("priority")).toString();
         licenses = priorityHash.value(priority);
@@ -3191,10 +3254,12 @@ PackageManagerCore::Status PackageManagerCore::removeInstallationSilently()
     a user interface. Virtual components cannot be selected unless made visible with
     --show-virtual-components as in installation. AutoDependOn nor non-checkable components
     cannot be selected directly. Returns \c PackageManagerCore::Status.
+    If \a createHybrid is true, offline installation can be updated with maintenance tool.
 */
-PackageManagerCore::Status PackageManagerCore::createOfflineInstaller(const QStringList &componentsToAdd)
+PackageManagerCore::Status PackageManagerCore::createOfflineInstaller(const QStringList &componentsToAdd, const HybridInstaller createHybrid)
 {
     setOfflineGenerator();
+    d->setHybridInstaller(createHybrid);
     return d->fetchComponentsAndInstall(componentsToAdd);
 }
 
@@ -3324,32 +3389,15 @@ QString PackageManagerCore::availableSpaceMessage() const
 bool PackageManagerCore::checkAvailableSpace()
 {
     m_availableSpaceMessage.clear();
-    const quint64 extraSpace = 256 * 1024 * 1024LL;
-    quint64 required(requiredDiskSpace());
+
+    qint64 required(requiredDiskSpace());
     quint64 tempRequired(requiredTemporaryDiskSpace());
-    if (required < extraSpace) {
-        required += 0.1 * required;
-        tempRequired += 0.1 * tempRequired;
-    } else {
-        required += extraSpace;
-        tempRequired += extraSpace;
-    }
 
-    quint64 repositorySize = 0;
-    const bool createLocalRepository = createLocalRepositoryFromBinary();
-    if (createLocalRepository && isInstaller()) {
-        repositorySize = QFile(QCoreApplication::applicationFilePath()).size();
-        // if we create a local repository, take that space into account as well
-        required += repositorySize;
-    }
-    // if we create offline installer, take current executable size into account
-    if (isOfflineGenerator())
-        required += QFile(QCoreApplication::applicationFilePath()).size();
-
-    qDebug() << "Installation space required:" << humanReadableSize(required) << "Temporary space "
-        "required:" << humanReadableSize(tempRequired) << "Local repository size:"
-        << humanReadableSize(repositorySize);
-
+    if (required < 0)
+        qDebug() << "Installation space freed:" << humanReadableSize(required);
+    else
+        qDebug() << "Installation space required:" << humanReadableSize(required);
+    qDebug()<< "Temporary space required:" << humanReadableSize(tempRequired);
     if (d->m_checkAvailableSpace) {
         const VolumeInfo cacheVolume = VolumeInfo::fromPath(settings().localCachePath());
         const VolumeInfo targetVolume = VolumeInfo::fromPath(value(scTargetDir));
@@ -3362,6 +3410,10 @@ bool PackageManagerCore::checkAvailableSpace()
             qDebug().nospace() << "Cannot determine available space on device. "
                                   "Volume descriptor: " << targetVolume.volumeDescriptor()
                                << ", Mount path: " << targetVolume.mountPath() << ". Continue silently.";
+            if (required < 0 || required < scRecommendedMaxSize)
+                emit availableSpaceChanged(SpaceInfo::SpaceAvailable);
+            else
+                emit availableSpaceChanged(SpaceInfo::RecommendedSizeExceeded);
             return true;
         }
 
@@ -3378,17 +3430,19 @@ bool PackageManagerCore::checkAvailableSpace()
                 << humanReadableSize(installVolumeAvailableSize);
         }
 
-        if (cacheOnSameVolume && (installVolumeAvailableSize <= (required + tempRequired))) {
+        if (required > 0 && cacheOnSameVolume && (installVolumeAvailableSize <= (static_cast<quint64>(required) + tempRequired))) {
             m_availableSpaceMessage = tr("Not enough disk space to store temporary files and the "
                 "installation. %1 are available, while the minimum required is %2.").arg(
                 humanReadableSize(installVolumeAvailableSize), humanReadableSize(required + tempRequired));
+            emit availableSpaceChanged(SpaceInfo::SpaceExceeded);
             return false;
         }
 
-        if (installVolumeAvailableSize < required) {
+        if (required > 0 && installVolumeAvailableSize < static_cast<quint64>(required)) {
             m_availableSpaceMessage = tr("Not enough disk space to store all selected components! %1 are "
                 "available, while the minimum required is %2.").arg(humanReadableSize(installVolumeAvailableSize),
                 humanReadableSize(required));
+            emit availableSpaceChanged(SpaceInfo::SpaceExceeded);
             return false;
         }
 
@@ -3397,23 +3451,26 @@ bool PackageManagerCore::checkAvailableSpace()
                 "while the minimum required is %2. You may select another location for the "
                 "temporary files by modifying the local cache path from the installer settings.")
                 .arg(humanReadableSize(cacheVolumeAvailableSize), humanReadableSize(tempRequired));
+            emit availableSpaceChanged(SpaceInfo::SpaceExceeded);
             return false;
         }
 
-        if (installVolumeAvailableSize - required < 0.01 * targetVolume.size()) {
+        if (required > 0 && installVolumeAvailableSize - static_cast<quint64>(required) < 0.01 * targetVolume.size()) {
             // warn for less than 1% of the volume's space being free
             m_availableSpaceMessage = tr("The volume you selected for installation seems to have sufficient space for "
                 "installation, but there will be less than 1% of the volume's space available afterwards.");
-        } else if (installVolumeAvailableSize - required < 100 * 1024 * 1024LL) {
+        } else if (required > 0 && installVolumeAvailableSize -  static_cast<quint64>(required) < 100 * 1024 * 1024LL) {
             // warn for less than 100MB being free
             m_availableSpaceMessage = tr("The volume you selected for installation seems to have sufficient "
                 "space for installation, but there will be less than 100 MB available afterwards.");
         }
 #ifdef Q_OS_WIN
-        if (isOfflineGenerator() && (required > UINT_MAX)) {
+        if (isOfflineGenerator() && required > 0 && (static_cast<quint64>(required) > UINT_MAX)) {
             m_availableSpaceMessage = tr("The estimated installer size %1 would exceed the supported executable "
                 "size limit of %2. The application may not be able to run.")
                 .arg(humanReadableSize(required), humanReadableSize(UINT_MAX));
+            emit availableSpaceChanged(SpaceInfo::ExecutableSizeExceeded);
+            return false;
         }
 #endif
     }
@@ -3423,6 +3480,10 @@ bool PackageManagerCore::checkAvailableSpace()
             : tr("Installation will use %1 of disk space."))
         .arg(humanReadableSize(requiredDiskSpace()))).simplified();
 
+    if (required < 0 || required < scRecommendedMaxSize)
+        emit availableSpaceChanged(SpaceInfo::SpaceAvailable);
+    else
+        emit availableSpaceChanged(SpaceInfo::RecommendedSizeExceeded);
     return true;
 }
 
@@ -3439,13 +3500,14 @@ bool PackageManagerCore::isProcessRunning(const QString &name) const
 
 /*!
     Returns \c true if a process with \a absoluteFilePath could be killed or is
-    not running.
+    not running. The \a timeout can be used for controlling the time that is waited
+    for the process to close gracefully - after this it is terminated forcefully, if supported.
 
     \note This is implemented in a semi blocking way (to keep the main thread to paint the UI).
 
     \sa {installer::killProcess}{installer.killProcess}
 */
-bool PackageManagerCore::killProcess(const QString &absoluteFilePath) const
+bool PackageManagerCore::killProcess(const QString &absoluteFilePath, int timeout) const
 {
     QString normalizedPath = replaceVariables(absoluteFilePath);
     normalizedPath = QDir::cleanPath(normalizedPath.replace(QLatin1Char('\\'), QLatin1Char('/')));
@@ -3461,7 +3523,7 @@ bool PackageManagerCore::killProcess(const QString &absoluteFilePath) const
 
             //to keep the ui responsible use QtConcurrent::run
             QFutureWatcher<bool> futureWatcher;
-            const QFuture<bool> future = QtConcurrent::run(KDUpdater::killProcess, process, 30000);
+            const QFuture<bool> future = QtConcurrent::run(KDUpdater::killProcess, process, timeout);
 
             QEventLoop loop;
             connect(&futureWatcher, &QFutureWatcher<bool>::finished,
@@ -4510,14 +4572,19 @@ bool PackageManagerCore::fetchAllPackages(const PackagesList &remotes, const Loc
             const QString name = localComponent->treeName();
 
             // 1. Component has a treename in local but not in remote, add with local treename
-            if (!remoteTreeNameComponents.contains(localComponent->name()) && !localComponent->value(scTreeName).isEmpty()) {
-                delete allComponents.take(localComponent->name());
+            if (allComponents.contains(localComponent->name())
+                    && !remoteTreeNameComponents.contains(localComponent->name())
+                    && !localComponent->value(scTreeName).isEmpty()) {
+                std::unique_ptr<QInstaller::Component> remoteComponent(allComponents.take(localComponent->name()));
+                updateLocalComponent(*localComponent.get(), remoteComponent.get());
             // 2. Component has different treename in local and remote, add with local treename
             } else if (remoteTreeNameComponents.contains(localComponent->name())) {
                 const QString remoteTreeName = remoteTreeNameComponents.value(localComponent->name());
                 const QString localTreeName = localComponent->value(scTreeName);
                 if (remoteTreeName != localTreeName) {
-                    delete allComponents.take(remoteTreeNameComponents.value(localComponent->name()));
+                    std::unique_ptr<QInstaller::Component> remoteComponent(
+                        allComponents.take(remoteTreeNameComponents.value(localComponent->name())));
+                    updateLocalComponent(*localComponent.get(), remoteComponent.get());
                 } else {
                     // 3. Component has same treename in local and remote, don't add the component again.
                     continue;
@@ -4589,6 +4656,17 @@ bool PackageManagerCore::fetchAllPackages(const PackagesList &remotes, const Loc
 
     emit finishAllComponentsReset(d->m_rootComponents);
     return true;
+}
+
+void PackageManagerCore::updateLocalComponent(Component &localComponent, Component *const remoteComponent)
+{
+    if (!remoteComponent)
+        return;
+
+    localComponent.setLocalTempPath(remoteComponent->localTempPath());
+    localComponent.setScriptHash(remoteComponent->scriptHash());
+    localComponent.setValue(scReleaseDate, remoteComponent->value(scReleaseDate));
+    localComponent.setValue(scVersion, remoteComponent->value(scVersion));
 }
 
 bool PackageManagerCore::fetchUpdaterPackages(const PackagesList &remotes, const LocalPackagesMap &locals)
@@ -4667,14 +4745,16 @@ bool PackageManagerCore::fetchUpdaterPackages(const PackagesList &remotes, const
         }
 
         QHash<QString, QInstaller::Component *> localReplaceMes;
-        foreach (const QString &key, installedPackages.keys()) {
+        for (auto it = installedPackages.cbegin(); it != installedPackages.cend(); ++it) {
+            const QString &key = it.key();
             QInstaller::Component *component = new QInstaller::Component(this);
             component->loadDataFromPackage(installedPackages.value(key));
             d->m_updaterComponentsDeps.append(component);
         }
 
-        foreach (const QString &key, locals.keys()) {
-            LocalPackage package = locals.value(key);
+        for (auto it = locals.cbegin(); it != locals.cend(); ++it) {
+            const QString &key = it.key();
+            LocalPackage package = it.value();
             if (package.virtualComp && package.autoDependencies.isEmpty()) {
                   if (!d->m_localVirtualComponents.contains(package.name))
                       d->m_localVirtualComponents.append(package.name);

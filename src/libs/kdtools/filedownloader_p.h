@@ -1,31 +1,8 @@
-/****************************************************************************
-**
-** Copyright (C) 2013 Klaralvdalens Datakonsult AB (KDAB)
-** Copyright (C) 2022 The Qt Company Ltd.
-** Contact: https://www.qt.io/licensing/
-**
-** This file is part of the Qt Installer Framework.
-**
-** $QT_BEGIN_LICENSE:GPL-EXCEPT$
-** Commercial License Usage
-** Licensees holding valid commercial Qt licenses may use this file in
-** accordance with the commercial license agreement provided with the
-** Software or, alternatively, in accordance with the terms contained in
-** a written agreement between you and The Qt Company. For licensing terms
-** and conditions see https://www.qt.io/terms-conditions. For further
-** information use the contact form at https://www.qt.io/contact-us.
-**
-** GNU General Public License Usage
-** Alternatively, this file may be used under the terms of the GNU
-** General Public License version 3 as published by the Free Software
-** Foundation with exceptions as appearing in the file LICENSE.GPL3-EXCEPT
-** included in the packaging of this file. Please review the following
-** information to ensure the GNU General Public License requirements will
-** be met: https://www.gnu.org/licenses/gpl-3.0.html.
-**
-** $QT_END_LICENSE$
-**
-****************************************************************************/
+/* Copyright C 2013 Klaralvdalens Datakonsult AB KDAB
+ * Copyright (C) 2026 The Qt Company Ltd.
+ *
+ * SPDX-License-Identifier: LicenseRef-Qt-Commercial OR GPL-3.0-only WITH Qt-GPL-exception-1.0
+*/
 
 #ifndef FILEDOWNLOADER_P_H
 #define FILEDOWNLOADER_P_H
@@ -51,52 +28,12 @@ public:
     explicit LocalFileDownloader(QObject *parent = 0);
     ~LocalFileDownloader();
 
-    bool canDownload() const override;
-    bool isDownloaded() const override;
-    QString downloadedFileName() const override;
-    void setDownloadedFileName(const QString &name) override;
-    LocalFileDownloader *clone(QObject *parent = 0) const override;
-
-public Q_SLOTS:
-    void cancelDownload() override;
-
-protected:
-    void timerEvent(QTimerEvent *te) override;
-    void onError() override;
-    void onSuccess() override;
-
-private Q_SLOTS:
-    void doDownload() override;
-
-private:
-    struct Private;
-    Private *d;
-};
-
-class ResourceFileDownloader : public FileDownloader
-{
-    Q_OBJECT
-
 public:
-    explicit ResourceFileDownloader(QObject *parent = 0);
-    ~ResourceFileDownloader();
-
-    bool canDownload() const override;
-    bool isDownloaded() const override;
-    QString downloadedFileName() const override;
-    void setDownloadedFileName(const QString &name) override;
-    ResourceFileDownloader *clone(QObject *parent = 0) const override;
-
-public Q_SLOTS:
-    void cancelDownload() override;
-
-protected:
-    void timerEvent(QTimerEvent *te) override;
-    void onError() override;
-    void onSuccess() override;
+    LocalFileDownloader *clone(QObject *parent = 0) const override;
+    void reset() override;
 
 private Q_SLOTS:
-    void doDownload() override;
+    bool doDownload(DownloadType downloadtype) override;
 
 private:
     struct Private;
@@ -111,40 +48,15 @@ public:
     explicit HttpDownloader(QObject *parent = 0);
     ~HttpDownloader();
 
-    bool canDownload() const override;
-    bool isDownloaded() const override;
-    QString downloadedFileName() const override;
-    void setDownloadedFileName(const QString &name) override;
+public:
     HttpDownloader *clone(QObject *parent = 0) const override;
-
-public Q_SLOTS:
-    void cancelDownload() override;
-
-protected:
-    void onError() override;
-    void onSuccess() override;
-    void timerEvent(QTimerEvent *event) override;
+    void reset() override;
 
 private Q_SLOTS:
-    void doDownload() override;
+    bool doDownload(DownloadType downloadtype) override;
 
-    void httpReadyRead();
-    void httpReadProgress(qint64 done, qint64 total);
-    void httpError(QNetworkReply::NetworkError);
-    void httpDone(bool error);
-    void httpReqFinished();
-    void onAuthenticationRequired(QNetworkReply *reply, QAuthenticator *authenticator);
-#if QT_VERSION < QT_VERSION_CHECK(6, 0, 0)
-    void onNetworkAccessibleChanged(QNetworkAccessManager::NetworkAccessibility accessible);
-#else
-    void onReachabilityChanged(QNetworkInformation::Reachability newReachability);
-#endif
-#ifndef QT_NO_SSL
-    void onSslErrors(QNetworkReply* reply, const QList<QSslError> &errors);
-#endif
 private:
     void startDownload(const QUrl &url);
-    void resumeDownload();
 
 private:
     struct Private;

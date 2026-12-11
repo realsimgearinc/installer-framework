@@ -1,30 +1,7 @@
-/**************************************************************************
-**
-** Copyright (C) 2022 The Qt Company Ltd.
-** Contact: https://www.qt.io/licensing/
-**
-** This file is part of the Qt Installer Framework.
-**
-** $QT_BEGIN_LICENSE:GPL-EXCEPT$
-** Commercial License Usage
-** Licensees holding valid commercial Qt licenses may use this file in
-** accordance with the commercial license agreement provided with the
-** Software or, alternatively, in accordance with the terms contained in
-** a written agreement between you and The Qt Company. For licensing terms
-** and conditions see https://www.qt.io/terms-conditions. For further
-** information use the contact form at https://www.qt.io/contact-us.
-**
-** GNU General Public License Usage
-** Alternatively, this file may be used under the terms of the GNU
-** General Public License version 3 as published by the Free Software
-** Foundation with exceptions as appearing in the file LICENSE.GPL3-EXCEPT
-** included in the packaging of this file. Please review the following
-** information to ensure the GNU General Public License requirements will
-** be met: https://www.gnu.org/licenses/gpl-3.0.html.
-**
-** $QT_END_LICENSE$
-**
-**************************************************************************/
+/* Copyright (C) 2026 The Qt Company Ltd.
+ *
+ * SPDX-License-Identifier: LicenseRef-Qt-Commercial OR GPL-3.0-only WITH Qt-GPL-exception-1.0
+*/
 
 #ifndef DOWNLOADFILETASK_H
 #define DOWNLOADFILETASK_H
@@ -43,6 +20,23 @@ enum
     Authenticator = TaskRole::TargetFile + 10
 };
 }
+
+class MetaDownloadException : public QException
+{
+public:
+    MetaDownloadException() {}
+    ~MetaDownloadException() throw() {}
+    explicit MetaDownloadException(const QString &message)
+        : m_message(message)
+    {}
+
+    void raise() const override { throw *this; }
+    QString message() const { return m_message; }
+    MetaDownloadException *clone() const override{ return new MetaDownloadException(*this); }
+
+private:
+    QString m_message;
+};
 
 class AuthenticationRequiredException : public TaskException
 {
@@ -98,12 +92,21 @@ public:
     void setAuthenticator(const QAuthenticator &authenticator);
     void setProxyFactory(KDUpdater::FileDownloaderProxyFactory *factory);
 
+    void setProgressValueInBytes(bool progressInBytes);
+    bool progressValueInBytes() const;
+
     void doTask(QFutureInterface<FileTaskResult> &fi) override;
+
+Q_SIGNALS:
+    void progressChanged(quint64 progress);
+    void fileDownloaded(const QString &fileName, const QString &componentName);
+    void networkDisconnected();
 
 private:
     friend class Downloader;
     QAuthenticator m_authenticator;
     QScopedPointer<KDUpdater::FileDownloaderProxyFactory> m_proxyFactory;
+    bool m_progressInBytes;
 };
 
 }   // namespace QInstaller

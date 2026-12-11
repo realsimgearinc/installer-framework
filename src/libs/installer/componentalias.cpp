@@ -1,30 +1,7 @@
-/**************************************************************************
-**
-** Copyright (C) 2024 The Qt Company Ltd.
-** Contact: https://www.qt.io/licensing/
-**
-** This file is part of the Qt Installer Framework.
-**
-** $QT_BEGIN_LICENSE:GPL-EXCEPT$
-** Commercial License Usage
-** Licensees holding valid commercial Qt licenses may use this file in
-** accordance with the commercial license agreement provided with the
-** Software or, alternatively, in accordance with the terms contained in
-** a written agreement between you and The Qt Company. For licensing terms
-** and conditions see https://www.qt.io/terms-conditions. For further
-** information use the contact form at https://www.qt.io/contact-us.
-**
-** GNU General Public License Usage
-** Alternatively, this file may be used under the terms of the GNU
-** General Public License version 3 as published by the Free Software
-** Foundation with exceptions as appearing in the file LICENSE.GPL3-EXCEPT
-** included in the packaging of this file. Please review the following
-** information to ensure the GNU General Public License requirements will
-** be met: https://www.gnu.org/licenses/gpl-3.0.html.
-**
-** $QT_END_LICENSE$
-**
-**************************************************************************/
+/* Copyright (C) 2026 The Qt Company Ltd.
+ *
+ * SPDX-License-Identifier: LicenseRef-Qt-Commercial OR GPL-3.0-only WITH Qt-GPL-exception-1.0
+*/
 
 #include "componentalias.h"
 
@@ -39,18 +16,18 @@
 
 namespace QInstaller {
 
-static const QStringList scPossibleElements {
-    scName,
-    scDisplayName,
-    scDescription,
-    scVersion,
-    scVirtual,
-    scRequiredComponents,
-    scRequiredAliases,
-    scOptionalComponents,
-    scOptionalAliases,
-    scReleaseDate
-};
+Q_GLOBAL_STATIC_WITH_ARGS(QStringList, scPossibleElements, (QStringList()
+                                                            << scName
+                                                            << scDisplayName
+                                                            << scDescription
+                                                            << scVersion
+                                                            << scVirtual
+                                                            << scRequiredComponents
+                                                            << scRequiredAliases
+                                                            << scOptionalComponents
+                                                            << scOptionalAliases
+                                                            << scReleaseDate))
+
 
 /*!
     \inmodule QtInstallerFramework
@@ -259,7 +236,7 @@ bool AliasFinder::parseXml(AliasSource source)
         for (int j = 0; j < c2.count(); ++j) {
             const QDomElement el2 = c2.at(j).toElement();
             const QString tag2 = el2.tagName();
-            if (!scPossibleElements.contains(tag2)) {
+            if (!scPossibleElements->contains(tag2)) {
                 qCWarning(lcInstallerInstallLog) << "Unexpected element name:" << tag2;
                 continue;
             }
@@ -297,8 +274,10 @@ bool AliasFinder::parseJson(AliasSource source)
         data.insert(QLatin1String("source"), QVariant::fromValue(source));
 
         QJsonObject aliasObj = it.toObject();
-        for (const auto &key : aliasObj.keys()) {
-            if (!scPossibleElements.contains(key)) {
+
+        for (auto it = aliasObj.constBegin(); it != aliasObj.constEnd(); ++it) {
+            const QString &key = it.key();
+            if (!scPossibleElements->contains(key)) {
                 qCWarning(lcInstallerInstallLog) << "Unexpected element name:" << key;
                 continue;
             }
@@ -341,7 +320,8 @@ bool AliasFinder::parseJson(AliasSource source)
 */
 AliasFinder::Resolution AliasFinder::checkPriorityAndVersion(const AliasData &data) const
 {
-    for (const auto &existingData : m_aliasData.values(data.value(scName).toString())) {
+    auto aliasDataValues = m_aliasData.values(data.value(scName).toString());
+    for (const auto &existingData : std::as_const(aliasDataValues)) {
         if (existingData == data)
             continue;
 

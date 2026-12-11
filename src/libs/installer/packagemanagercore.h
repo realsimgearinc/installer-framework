@@ -1,41 +1,14 @@
-/**************************************************************************
-**
-** Copyright (C) 2024 The Qt Company Ltd.
-** Contact: https://www.qt.io/licensing/
-**
-** This file is part of the Qt Installer Framework.
-**
-** $QT_BEGIN_LICENSE:GPL-EXCEPT$
-** Commercial License Usage
-** Licensees holding valid commercial Qt licenses may use this file in
-** accordance with the commercial license agreement provided with the
-** Software or, alternatively, in accordance with the terms contained in
-** a written agreement between you and The Qt Company. For licensing terms
-** and conditions see https://www.qt.io/terms-conditions. For further
-** information use the contact form at https://www.qt.io/contact-us.
-**
-** GNU General Public License Usage
-** Alternatively, this file may be used under the terms of the GNU
-** General Public License version 3 as published by the Free Software
-** Foundation with exceptions as appearing in the file LICENSE.GPL3-EXCEPT
-** included in the packaging of this file. Please review the following
-** information to ensure the GNU General Public License requirements will
-** be met: https://www.gnu.org/licenses/gpl-3.0.html.
-**
-** $QT_END_LICENSE$
-**
-**************************************************************************/
+/* Copyright (C) 2026 The Qt Company Ltd.
+ *
+ * SPDX-License-Identifier: LicenseRef-Qt-Commercial OR GPL-3.0-only WITH Qt-GPL-exception-1.0
+*/
 #ifndef PACKAGEMANAGERCORE_H
 #define PACKAGEMANAGERCORE_H
 
 #include "binaryformat.h"
-#include "binarycontent.h"
 #include "component.h"
 #include "protocol.h"
-#include "repository.h"
 #include "qinstallerglobal.h"
-#include "utils.h"
-#include "commandlineparser.h"
 
 #include <QtCore/QHash>
 #include <QtCore/QObject>
@@ -85,7 +58,8 @@ public:
         Unfinished = 4,
         ForceUpdate = 5,
         EssentialUpdated = 6,
-        NoPackagesFound = 7
+        NoPackagesFound = 7,
+        MetaDownloadFailure = 8
     };
     Status status() const;
     QString error() const;
@@ -111,11 +85,16 @@ public:
         All = (Root | Descendants | Dependencies | Replacements)
     };
 
-    struct DownloadItem
-    {
-        QString fileName;
-        QString sourceUrl;
-        bool checkSha1CheckSum;
+    enum HybridInstaller {
+        NonHybrid,
+        Hybrid
+    };
+
+    enum SpaceInfo {
+        SpaceAvailable,
+        SpaceExceeded,
+        ExecutableSizeExceeded,
+        RecommendedSizeExceeded
     };
 
     Q_DECLARE_FLAGS(ComponentTypes, ComponentType)
@@ -235,7 +214,7 @@ public:
 
     void setAutoConfirmCommand();
 
-    quint64 size(QInstaller::Component *component, const QString &value) const;
+    quint64 size(const QInstaller::Component *component, const QString &value) const;
 
     Q_INVOKABLE bool isFileExtensionRegistered(const QString &extension) const;
     Q_INVOKABLE bool fileExists(const QString &filePath) const;
@@ -263,14 +242,16 @@ public:
 
     ComponentAlias *aliasByName(const QString &name) const;
 
-    Q_INVOKABLE bool calculateComponentsToInstall() const;
+    Q_INVOKABLE bool calculateComponentsToInstall();
     QList<Component*> orderedComponentsToInstall() const;
+    QSet<QString> componentsToInstallNames() const;
 
     Q_INVOKABLE bool recalculateAllComponents();
     QString componentResolveReasons() const;
 
-    Q_INVOKABLE bool calculateComponentsToUninstall() const;
+    Q_INVOKABLE bool calculateComponentsToUninstall();
     QList<Component*> componentsToUninstall() const;
+    QSet<QString> componentsToUninstallNames() const;
 
     QList<Component *> componentsMarkedForInstallation() const;
     QList<ComponentAlias *> aliasesMarkedForInstallation() const;
@@ -278,7 +259,7 @@ public:
     QString componentsToInstallError() const;
     QString componentsToUninstallError() const;
     QString installReason(Component *component) const;
-    QString uninstallReason(Component *component) const;
+    QString uninstallReason(const Component *component) const;
 
     QList<Component*> dependees(const Component *component) const;
     bool isDependencyForRequestedComponent(const Component *component) const;
@@ -299,7 +280,7 @@ public:
     PackageManagerCore::Status installDefaultComponentsSilently();
     PackageManagerCore::Status uninstallComponentsSilently(const QStringList& components);
     PackageManagerCore::Status removeInstallationSilently();
-    PackageManagerCore::Status createOfflineInstaller(const QStringList &componentsToAdd);
+    PackageManagerCore::Status createOfflineInstaller(const QStringList &componentsToAdd, const HybridInstaller createHybrid);
 
     // convenience
     Q_INVOKABLE void setInstaller();
@@ -343,11 +324,11 @@ public:
     bool checkAvailableSpace();
     QString availableSpaceMessage() const;
 
-    Q_INVOKABLE quint64 requiredDiskSpace() const;
+    Q_INVOKABLE qint64 requiredDiskSpace() const;
     Q_INVOKABLE quint64 requiredTemporaryDiskSpace() const;
 
     Q_INVOKABLE bool isProcessRunning(const QString &name) const;
-    Q_INVOKABLE bool killProcess(const QString &absoluteFilePath) const;
+    Q_INVOKABLE bool killProcess(const QString &absoluteFilePath, int timeout = 30000) const;
     Q_INVOKABLE void setAllowedRunningProcesses(const QStringList &processes);
     Q_INVOKABLE QStringList allowedRunningProcesses() const;
 
@@ -358,6 +339,8 @@ public:
     Q_INVOKABLE bool addWizardPageItem(QInstaller::Component *component, const QString &name,
                                        int page, int position = 100);
     Q_INVOKABLE bool removeWizardPageItem(QInstaller::Component *component, const QString &name);
+    Q_INVOKABLE bool addWizardPageWarning(const QString &message, PackageManagerCore::WizardPage page, const QString &id, int position = 100);
+    Q_INVOKABLE bool removeWizardPageWarning(const QString &id);
     Q_INVOKABLE bool setDefaultPageVisible(int page, bool visible);
     Q_INVOKABLE void setValidatorForCustomPage(QInstaller::Component *component, const QString &name,
                                                const QString &callbackName);
@@ -398,6 +381,7 @@ public:
 
     void saveGivenArguments(const QStringList &args);
     QStringList givenArguments() const;
+    bool isHybridInstaller() const;
 
 public Q_SLOTS:
     bool runInstaller();
@@ -413,10 +397,10 @@ public Q_SLOTS:
     void clearComponentsToInstallCalculated() {} // TODO: deprecated, remove
 
 Q_SIGNALS:
-    void aboutCalculateComponentsToInstall() const;
-    void finishedCalculateComponentsToInstall() const;
-    void aboutCalculateComponentsToUninstall() const;
-    void finishedCalculateComponentsToUninstall() const;
+    void aboutCalculateComponentsToInstall();
+    void finishedCalculateComponentsToInstall();
+    void aboutCalculateComponentsToUninstall();
+    void finishedCalculateComponentsToUninstall();
     void componentAdded(QInstaller::Component *comp);
     void valueChanged(const QString &key, const QString &value);
     void statusChanged(QInstaller::PackageManagerCore::Status);
@@ -450,6 +434,8 @@ Q_SIGNALS:
     void wizardWidgetInsertionRequested(QWidget *widget, QInstaller::PackageManagerCore::WizardPage page,
                                         int position);
     void wizardWidgetRemovalRequested(QWidget *widget);
+    void wizardPageWarningInsertionRequested(const QString &message, PackageManagerCore::WizardPage page, const QString &id, int position);
+    void wizardPageWarningRemovalRequested(const QString &id);
     void wizardPageVisibilityChangeRequested(bool visible, int page);
     void setValidatorForCustomPageRequested(QInstaller::Component *component, const QString &name,
                                             const QString &callbackName);
@@ -463,6 +449,8 @@ Q_SIGNALS:
     void componentsRecalculated();
     void guiElementsReady();
     void installDirectoryChanged(const QString &newDirectory);
+    void availableSpaceChanged(SpaceInfo spaceInfo);
+    void metadataDownloadFailed();
 
 private:
     struct Data {
@@ -489,6 +477,7 @@ private:
     bool fetchPackagesTree(const PackagesList &packages, const LocalPackagesMap installedPackages);
     bool componentUninstallableFromCommandLine(const QString &componentName);
     bool checkComponentsForInstallation(const QStringList &names, QString &errorMessage, bool &unstableAliasFound, bool fallbackReposFetched);
+    void updateLocalComponent(Component &localComponent, Component *const remoteComponent);
 
 private:
     PackageManagerCorePrivate *const d;

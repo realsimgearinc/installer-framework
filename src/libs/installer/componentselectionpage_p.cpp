@@ -1,30 +1,7 @@
-/**************************************************************************
-**
-** Copyright (C) 2024 The Qt Company Ltd.
-** Contact: https://www.qt.io/licensing/
-**
-** This file is part of the Qt Installer Framework.
-**
-** $QT_BEGIN_LICENSE:GPL-EXCEPT$
-** Commercial License Usage
-** Licensees holding valid commercial Qt licenses may use this file in
-** accordance with the commercial license agreement provided with the
-** Software or, alternatively, in accordance with the terms contained in
-** a written agreement between you and The Qt Company. For licensing terms
-** and conditions see https://www.qt.io/terms-conditions. For further
-** information use the contact form at https://www.qt.io/contact-us.
-**
-** GNU General Public License Usage
-** Alternatively, this file may be used under the terms of the GNU
-** General Public License version 3 as published by the Free Software
-** Foundation with exceptions as appearing in the file LICENSE.GPL3-EXCEPT
-** included in the packaging of this file. Please review the following
-** information to ensure the GNU General Public License requirements will
-** be met: https://www.gnu.org/licenses/gpl-3.0.html.
-**
-** $QT_END_LICENSE$
-**
-**************************************************************************/
+/* Copyright (C) 2026 The Qt Company Ltd.
+ *
+ * SPDX-License-Identifier: LicenseRef-Qt-Commercial OR GPL-3.0-only WITH Qt-GPL-exception-1.0
+*/
 
 #include "componentselectionpage_p.h"
 
@@ -38,7 +15,6 @@
 #include "categorycombobox.h"
 #include "clickablelabel.h"
 #include "sysinfo.h"
-#include "horizontalruler.h"
 #include "spacewidget.h"
 
 #include <QTreeView>
@@ -209,7 +185,6 @@ ComponentSelectionPagePrivate::ComponentSelectionPagePrivate(ComponentSelectionP
     treeViewVLayout->setObjectName(QLatin1String("TreeviewLayout"));
     treeViewVLayout->addWidget(m_treeView, 3);
 
-    treeViewVLayout->addWidget(new HorizontalRuler());
     m_spaceWidget = new SpaceWidget(m_core);
     treeViewVLayout->addWidget(m_spaceWidget);
 
@@ -228,6 +203,9 @@ ComponentSelectionPagePrivate::ComponentSelectionPagePrivate(ComponentSelectionP
     m_stackedLayout->addWidget(mainStackedWidget);
     m_stackedLayout->addWidget(progressStackedWidget);
     m_stackedLayout->setCurrentIndex(0);
+
+    if (m_core->settings().wizardShowPageList())
+        m_mainGLayout->setContentsMargins(QMargins(0, -1, -1, -1));
 
     connect(m_allModel, &ComponentModel::checkStateChanged,
             this, &ComponentSelectionPagePrivate::onModelStateChanged);
@@ -412,8 +390,6 @@ void ComponentSelectionPagePrivate::currentSelectedChanged(const QModelIndex &cu
         ComponentModelHelper::NameColumn, current.parent()), Qt::ToolTipRole).toString();
 
     m_descriptionLabel->setText(description);
-    if (m_spaceWidget)
-        m_spaceWidget->updateSpaceRequiredText();
 }
 
 void ComponentSelectionPagePrivate::selectAll()
@@ -450,9 +426,11 @@ void ComponentSelectionPagePrivate::updateWidgetVisibility(bool show)
 void ComponentSelectionPagePrivate::fetchRepositoryCategories()
 {
     updateWidgetVisibility(true);
-    for (const QString &category : m_categoryCombobox->checkedItems())
+    QStringList checkedItems = m_categoryCombobox->checkedItems();
+    QStringList uncheckedItems = m_categoryCombobox->uncheckedItems();
+    for (const QString &category : std::as_const(checkedItems))
         m_core->enableRepositoryCategory(category, true);
-    for (const QString &category : m_categoryCombobox->uncheckedItems())
+    for (const QString &category : std::as_const(uncheckedItems))
         m_core->enableRepositoryCategory(category, false);
 
     if (!m_core->fetchRemotePackagesTree()) {
@@ -547,6 +525,10 @@ void ComponentSelectionPagePrivate::onModelStateChanged(QInstaller::ComponentMod
     // update the current selected node (important to reflect possible sub-node changes)
     if (m_treeView->selectionModel())
         currentSelectedChanged(m_treeView->selectionModel()->currentIndex());
+
+    if (m_spaceWidget)
+        m_spaceWidget->updateSpaceRequiredText();
+
 }
 
 /*!

@@ -1,30 +1,7 @@
-/**************************************************************************
-**
-** Copyright (C) 2023 The Qt Company Ltd.
-** Contact: https://www.qt.io/licensing/
-**
-** This file is part of the Qt Installer Framework.
-**
-** $QT_BEGIN_LICENSE:GPL-EXCEPT$
-** Commercial License Usage
-** Licensees holding valid commercial Qt licenses may use this file in
-** accordance with the commercial license agreement provided with the
-** Software or, alternatively, in accordance with the terms contained in
-** a written agreement between you and The Qt Company. For licensing terms
-** and conditions see https://www.qt.io/terms-conditions. For further
-** information use the contact form at https://www.qt.io/contact-us.
-**
-** GNU General Public License Usage
-** Alternatively, this file may be used under the terms of the GNU
-** General Public License version 3 as published by the Free Software
-** Foundation with exceptions as appearing in the file LICENSE.GPL3-EXCEPT
-** included in the packaging of this file. Please review the following
-** information to ensure the GNU General Public License requirements will
-** be met: https://www.gnu.org/licenses/gpl-3.0.html.
-**
-** $QT_END_LICENSE$
-**
-**************************************************************************/
+/* Copyright (C) 2026 The Qt Company Ltd.
+ *
+ * SPDX-License-Identifier: LicenseRef-Qt-Commercial OR GPL-3.0-only WITH Qt-GPL-exception-1.0
+*/
 
 #ifndef CONSTANTS_H
 #define CONSTANTS_H
@@ -78,7 +55,6 @@ static const QLatin1String scOfflineBinaryName("OfflineBinaryName");
 static const QLatin1String scSHA1("SHA1");
 static const QLatin1String scMetadataName("MetadataName");
 static const QLatin1String scContentSha1("ContentSha1");
-static const QLatin1String scCheckSha1CheckSum("CheckSha1CheckSum");
 
 static const char * const scClearCacheHint = QT_TR_NOOP(
     "This may be solved by restarting the application after clearing the cache from:");
@@ -180,6 +156,11 @@ static const QLatin1String scPageListPixmap("PageListPixmap");
 static const QLatin1String scAliasDefinitionsFile("AliasDefinitionsFile");
 const char scRelocatable[] = "@RELOCATABLE_PATH@";
 
+static const QLatin1String scMaintenanceToolUpdater("maintenanceToolUpdater");
+
+const quint64 scEstimatedMaintenancetoolSize = 56 * 1024 * 1024LL; // MT size is approximately 56 MB
+const quint64 scRecommendedMaxSize = 50 * 1024 * 1024 * 1024LL;
+
 static const QStringList scMetaElements = {
     QLatin1String("Script"),
     QLatin1String("Licenses"),
@@ -264,6 +245,8 @@ static const QLatin1String scRootShort("t");
 static const QLatin1String scRootLong("root");
 static const QLatin1String scOfflineInstallerNameShort("oi");
 static const QLatin1String scOfflineInstallerNameLong("offline-installer-name");
+static const QLatin1String scCreateHybridShort("hb");
+static const QLatin1String scCreateHybridLong("hybrid");
 static const QLatin1String scPlatformShort("p");
 static const QLatin1String scPlatformLong("platform");
 static const QLatin1String scNoForceInstallationShort("nf");
@@ -297,6 +280,9 @@ static const QLatin1String scMaxConcurrentOperationsShort("mco");
 static const QLatin1String scMaxConcurrentOperationsLong("max-concurrent-operations");
 static const QLatin1String scCleanupUpdate("cleanup-update");
 static const QLatin1String scCleanupUpdateOnly("cleanup-update-only");
+static const QLatin1String scLanguage("lang");
+static const QLatin1String scUpdateMt("update-maintenancetool");
+static const QLatin1String scMtArguments("maintenancetool-arguments");
 
 // Deprecated options, provided only for backward compatibility
 static const QLatin1String scDeprecatedUpdater("updater");

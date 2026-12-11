@@ -1,10 +1,8 @@
+# Copyright (C) 2026 The Qt Company Ltd.
+# SPDX-License-Identifier: BSD-3-Clause
+
 TEMPLATE = subdirs
 
 include(../../../installerfw.pri)
 
-CONFIG(libarchive) {
-    SUBDIRS += libarchive
-}
-CONFIG(lzmasdk) {
-    SUBDIRS += 7zip
-}
+SUBDIRS += libarchive

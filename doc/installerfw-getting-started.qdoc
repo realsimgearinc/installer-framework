@@ -1,29 +1,7 @@
-/****************************************************************************
-**
-** Copyright (C) 2024 The Qt Company Ltd.
-** Contact: https://www.qt.io/licensing/
-**
-** This file is part of the Qt Installer Framework.
-**
-** $QT_BEGIN_LICENSE:FDL$
-** Commercial License Usage
-** Licensees holding valid commercial Qt licenses may use this file in
-** accordance with the commercial license agreement provided with the
-** Software or, alternatively, in accordance with the terms contained in
-** a written agreement between you and The Qt Company. For licensing terms
-** and conditions see https://www.qt.io/terms-conditions. For further
-** information use the contact form at https://www.qt.io/contact-us.
-**
-** GNU Free Documentation License Usage
-** Alternatively, this file may be used under the terms of the GNU Free
-** Documentation License version 1.3 as published by the Free Software
-** Foundation and appearing in the file included in the packaging of
-** this file. Please review the following information to ensure
-** the GNU Free Documentation License version 1.3 requirements
-** will be met: https://www.gnu.org/licenses/fdl-1.3.html.
-** $QT_END_LICENSE$
-**
-****************************************************************************/
+/* Copyright (C) 2026 The Qt Company Ltd.
+ *
+ * SPDX-License-Identifier: LicenseRef-Qt-Commercial OR GFDL-1.3-no-invariants-only
+*/
 
 /*!
     \previouspage index.html
@@ -92,8 +70,8 @@
     \section1 Supported Compilers
 
     You can compile the Qt Installer Framework with Microsoft Visual Studio
-    2019 and newer, GCC 9 and newer, and Clang 13.0.0 and newer. Currently, the
-    tested combination for Windows is Qt 6.6.0 with MSVC 2019 (Windows 10).
+    2022 and newer, GCC 10 and newer, and Clang 15.0.0 and newer. Currently, the
+    tested combination for Windows is Qt 6.9.1 with MSVC 2022 (Windows 11).
 
     \section1 Configuring Qt
 
@@ -103,7 +81,7 @@
     against OpenSSL libraries, see \l{http://doc.qt.io/qt-6/ssl.html}{SSL
     Import and Export Restrictions}.
 
-    The supported Qt version is 6.6.0.
+    The supported Qt version is 6.9.1.
 
     Get Qt sources:
     \code
@@ -125,7 +103,7 @@
     Use the following configuration options for Linux:
 
     \code
-    configure -prefix $PWD/qtbase -release -static -accessibility -qt-zlib -qt-libpng -qt-libjpeg -qt-pcre -no-glib -no-cups -no-sql-sqlite -no-feature-gssapi -no-qml-debug -no-opengl -no-egl -no-xinput2 -no-sm -no-icu -nomake examples -nomake tests -no-libudev -bundled-xcb-xinput -qt-harfbuzz -qt-doubleconversion
+    configure -prefix $PWD/qtbase -release -static -accessibility -qt-zlib -qt-libpng -qt-libjpeg -qt-pcre -no-glib -no-cups -no-sql-sqlite -no-feature-gssapi -no-qml-debug -no-opengl -no-egl -no-sm -no-icu -nomake examples -nomake tests -no-libudev -bundled-xcb-xinput -qt-harfbuzz -qt-doubleconversion
     \endcode
 
     \section2 Configuring Qt for macOS
@@ -149,15 +127,8 @@
     against the following libraries; \c liblzma, \c zlib, \c libbzip2, and on
     macOS, \c libiconv.
 
-    To enable the use of \c libarchive, add the \c libarchive configuration
-    feature to the list of values specified by the \c CONFIG variable.
-    Installers created with this configuration support the creating and
-    extracting of 7zip, zip, and tar archive files, with \c gzip, bzip2, and
-    \c xz as available compression methods.
-
-    \code
-    qmake CONFIG+=libarchive
-    \endcode
+    This enables support of creating and extracting 7zip, zip, and tar archive
+    files, with \c gzip, bzip2, and \c xz as available compression methods.
 
     You can use the \c IFW_ZLIB_LIBRARY, \c IFW_BZIP2_LIBRARY, \c IFW_LZMA_LIBRARY, and \c IFW_ICONV_LIBRARY
     variables to specify the exact library files.
@@ -165,12 +136,6 @@
     If you add the \c{-qt-zlib} configuration to the Qt version used to build the Qt Installer Framework, and
     \c IFW_ZLIB_LIBRARY variable is empty, \c libarchive will try to use the \c zlib library compiled
     into the QtCore module, which removes the need for an external library.
-
-    If you do not enable \c libarchive support, the builtin LZMA SDK library will act as a fallback and
-    installation of the extra dependencies will not occur, but created installers will
-    only support the 7zip format.
-
-    \note Building IFW with LZMA SDK is deprecated and may not be available in future versions.
 
     \section2 Installing Dependencies for Windows
 

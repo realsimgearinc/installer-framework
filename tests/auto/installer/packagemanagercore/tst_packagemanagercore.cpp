@@ -1,30 +1,7 @@
-/**************************************************************************
-**
-** Copyright (C) 2022 The Qt Company Ltd.
-** Contact: https://www.qt.io/licensing/
-**
-** This file is part of the Qt Installer Framework.
-**
-** $QT_BEGIN_LICENSE:GPL-EXCEPT$
-** Commercial License Usage
-** Licensees holding valid commercial Qt licenses may use this file in
-** accordance with the commercial license agreement provided with the
-** Software or, alternatively, in accordance with the terms contained in
-** a written agreement between you and The Qt Company. For licensing terms
-** and conditions see https://www.qt.io/terms-conditions. For further
-** information use the contact form at https://www.qt.io/contact-us.
-**
-** GNU General Public License Usage
-** Alternatively, this file may be used under the terms of the GNU
-** General Public License version 3 as published by the Free Software
-** Foundation with exceptions as appearing in the file LICENSE.GPL3-EXCEPT
-** included in the packaging of this file. Please review the following
-** information to ensure the GNU General Public License requirements will
-** be met: https://www.gnu.org/licenses/gpl-3.0.html.
-**
-** $QT_END_LICENSE$
-**
-**************************************************************************/
+/* Copyright (C) 2026 The Qt Company Ltd.
+ *
+ * SPDX-License-Identifier: LicenseRef-Qt-Commercial OR GPL-3.0-only
+*/
 
 #include <binarycontent.h>
 #include <component.h>
@@ -254,6 +231,7 @@ private slots:
         child1->setUninstalled();
         child2->setInstalled();
         core.calculateComponentsToInstall();
+        core.disableWriteMaintenanceTool();
         QCOMPARE(core.requiredDiskSpace(), 2500ULL);
 
         // additionally install child2
@@ -344,6 +322,48 @@ private slots:
         QCOMPARE(core.toNativeSeparators(path), path);
         QCOMPARE(core.fromNativeSeparators(path), path);
 #endif
+    }
+
+    void testReplaceVariablesStr_data()
+    {
+        QTest::addColumn<QString>("key");
+        QTest::addColumn<QString>("value");
+        QTest::addColumn<QString>("result");
+
+        QTest::newRow("Normal variables") << "myKey" << "myValue" << "myValue";
+        QTest::newRow("Nonreplaced variables") << "myNonreplaceKey" << "@myValue1@" << "@myValue1@";
+    }
+
+    void testReplaceVariablesStr()
+    {
+        QFETCH(QString, key);
+        QFETCH(QString, value);
+        QFETCH(QString, result);
+
+        PackageManagerCore core;
+        core.setValue(key, value);
+        QCOMPARE(core.replaceVariables(value), result);
+    }
+
+    void testReplaceVariablesBytearray_data()
+    {
+        QTest::addColumn<QString>("key");
+        QTest::addColumn<QByteArray>("value");
+        QTest::addColumn<QByteArray>("result");
+
+        QTest::newRow("Normal variables") << "myKey" << QByteArray("myValue") << QByteArray("myValue");
+        QTest::newRow("Nonreplaced variables") << "myNonreplaceKey" << QByteArray("@myValue1@") << QByteArray("@myValue1@");
+    }
+
+    void testReplaceVariablesBytearray()
+    {
+        QFETCH(QString, key);
+        QFETCH(QByteArray, value);
+        QFETCH(QByteArray, result);
+
+        PackageManagerCore core;
+        core.setValue(key, value);
+        QCOMPARE(core.replaceVariables(value), result);
     }
 };
 

@@ -1,30 +1,7 @@
-/**************************************************************************
-**
-** Copyright (C) 2024 The Qt Company Ltd.
-** Contact: https://www.qt.io/licensing/
-**
-** This file is part of the Qt Installer Framework.
-**
-** $QT_BEGIN_LICENSE:GPL-EXCEPT$
-** Commercial License Usage
-** Licensees holding valid commercial Qt licenses may use this file in
-** accordance with the commercial license agreement provided with the
-** Software or, alternatively, in accordance with the terms contained in
-** a written agreement between you and The Qt Company. For licensing terms
-** and conditions see https://www.qt.io/terms-conditions. For further
-** information use the contact form at https://www.qt.io/contact-us.
-**
-** GNU General Public License Usage
-** Alternatively, this file may be used under the terms of the GNU
-** General Public License version 3 as published by the Free Software
-** Foundation with exceptions as appearing in the file LICENSE.GPL3-EXCEPT
-** included in the packaging of this file. Please review the following
-** information to ensure the GNU General Public License requirements will
-** be met: https://www.gnu.org/licenses/gpl-3.0.html.
-**
-** $QT_END_LICENSE$
-**
-**************************************************************************/
+/* Copyright (C) 2026 The Qt Company Ltd.
+ *
+ * SPDX-License-Identifier: LicenseRef-Qt-Commercial OR GPL-3.0-only WITH Qt-GPL-exception-1.0
+*/
 
 #ifndef PACKAGEMANAGERGUI_H
 #define PACKAGEMANAGERGUI_H
@@ -58,6 +35,8 @@ class PackageManagerCore;
 class PackageManagerPage;
 class PerformInstallationForm;
 class ComponentSelectionPagePrivate;
+class ReadyForInstallationPagePrivate;
+class ClickableLabel;
 
 // -- PackageManagerGui
 
@@ -120,6 +99,8 @@ protected Q_SLOTS:
     void wizardWidgetInsertionRequested(QWidget *widget, QInstaller::PackageManagerCore::WizardPage page,
                                         int position);
     void wizardWidgetRemovalRequested(QWidget *widget);
+    void wizardPageWarningInsertionRequested(const QString &message, PackageManagerCore::WizardPage page, const QString &id, int position);
+    void wizardPageWarningRemovalRequested(const QString &id);
     void wizardPageVisibilityChangeRequested(bool visible, int page);
     void setValidatorForCustomPageRequested(QInstaller::Component *component, const QString &name,
                                             const QString &callbackName);
@@ -128,7 +109,7 @@ protected Q_SLOTS:
 
 private Q_SLOTS:
     void onLanguageChanged();
-    void customButtonClicked(int which);
+    void onCustomButtonClicked(int which);
     void dependsOnLocalInstallerBinary();
     void onCurrentIdChanged(int newId);
 
@@ -296,6 +277,7 @@ public:
 
     void entering() override;
     bool isComplete() const override;
+    Q_INVOKABLE void setInfoText(const QString &text);
 
 private Q_SLOTS:
     void openLicenseUrl(const QUrl &url);
@@ -306,6 +288,7 @@ private:
     void updateUi();
 
 private:
+    QLabel *m_infoLabel;
     QTextBrowser *m_textBrowser;
     QListWidget *m_licenseListWidget;
 
@@ -423,12 +406,9 @@ protected:
     void entering() override;
     void leaving() override;
 
-private Q_SLOTS:
-    void updatePageListTitle();
-
 private:
-    QLabel *m_msgLabel;
-    QTextBrowser* m_taskDetailsBrowser;
+    friend class ReadyForInstallationPagePrivate;
+    ReadyForInstallationPagePrivate *const d;
 };
 
 
@@ -482,8 +462,10 @@ public:
     explicit FinishedPage(PackageManagerCore *core);
 
 public Q_SLOTS:
+    void locationLinkActivated();
     void handleFinishClicked();
     void cleanupChangedConnects();
+
 
 protected:
     void entering() override;
@@ -491,6 +473,8 @@ protected:
 
 private:
     QLabel *m_msgLabel;
+    ClickableLabel *m_locationLabel;
+    QLabel *m_clickFinishLabel;
     QCheckBox *m_runItCheckBox;
     QAbstractButton *m_commitButton;
 };

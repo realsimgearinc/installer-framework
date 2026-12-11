@@ -1,30 +1,7 @@
-/**************************************************************************
-**
-** Copyright (C) 2023 The Qt Company Ltd.
-** Contact: https://www.qt.io/licensing/
-**
-** This file is part of the Qt Installer Framework.
-**
-** $QT_BEGIN_LICENSE:GPL-EXCEPT$
-** Commercial License Usage
-** Licensees holding valid commercial Qt licenses may use this file in
-** accordance with the commercial license agreement provided with the
-** Software or, alternatively, in accordance with the terms contained in
-** a written agreement between you and The Qt Company. For licensing terms
-** and conditions see https://www.qt.io/terms-conditions. For further
-** information use the contact form at https://www.qt.io/contact-us.
-**
-** GNU General Public License Usage
-** Alternatively, this file may be used under the terms of the GNU
-** General Public License version 3 as published by the Free Software
-** Foundation with exceptions as appearing in the file LICENSE.GPL3-EXCEPT
-** included in the packaging of this file. Please review the following
-** information to ensure the GNU General Public License requirements will
-** be met: https://www.gnu.org/licenses/gpl-3.0.html.
-**
-** $QT_END_LICENSE$
-**
-**************************************************************************/
+/* Copyright (C) 2026 The Qt Company Ltd.
+ *
+ * SPDX-License-Identifier: LicenseRef-Qt-Commercial OR GPL-3.0-only WITH Qt-GPL-exception-1.0
+*/
 #include "component.h"
 #include "scriptengine.h"
 
@@ -358,7 +335,6 @@ void Component::loadDataFromPackage(const Package &package)
         forced = scFalse;
     setValue(scForcedInstallation, forced);
     setValue(scContentSha1, package.data(scContentSha1).toString());
-    setValue(scCheckSha1CheckSum, package.data(scCheckSha1CheckSum, scTrue).toString().toLower());
 
     const auto treeNamePair = package.data(scTreeName).value<QPair<QString, bool>>();
     setValue(scTreeName, treeNamePair.first);
@@ -387,7 +363,7 @@ void Component::loadDataFromPackage(const Package &package)
 }
 
 /*!
-    Returns the size of a compressed archive.
+    Returns the size of a uncompressed archive.
 */
 quint64 Component::updateUncompressedSize()
 {
@@ -407,6 +383,23 @@ quint64 Component::updateUncompressedSize()
         setData(QVariant(), UncompressedSize);
     else
         setData(humanReadableSize(size), UncompressedSize);
+
+    return size;
+}
+
+/*!
+    Returns the uncompressed size of the component and its children.
+    Size contains values only from components when the \a action matches.
+*/
+quint64 Component::uncompressedSize(const InstallAction &action)
+{
+    quint64 size = 0;
+
+    if (installAction() == action)
+        size = d->m_vars.value(scUncompressedSize).toLongLong();
+
+    for (Component* comp : std::as_const(d->m_allChildComponents))
+        size += comp->uncompressedSize(action);
 
     return size;
 }
@@ -775,7 +768,7 @@ void Component::loadLicenses(const QString &directory, const QHash<QString, QVar
 */
 void Component::loadXMLOperations()
 {
-    for (auto operation: std::as_const(m_operationsList)) {
+    for (auto &operation: std::as_const(m_operationsList)) {
         if (operation.first != scExtract)
            addOperation(operation.first, operation.second.toStringList());
     }
@@ -1078,7 +1071,11 @@ void Component::setStopProcessForUpdateRequest(const QString &process, bool requ
 */
 QStringList Component::stopProcessForUpdateRequests() const
 {
-    return d->m_stopProcessForUpdateRequests;
+    QStringList normalizedStopProcessForUpdateRequests;
+    for (const QString &path : std::as_const(d->m_stopProcessForUpdateRequests))
+        normalizedStopProcessForUpdateRequests.append(QDir::toNativeSeparators(QDir::cleanPath(path)));
+
+    return normalizedStopProcessForUpdateRequests;
 }
 
 /*!

@@ -1,3 +1,6 @@
+# Copyright (C) 2026 The Qt Company Ltd.
+# SPDX-License-Identifier: BSD-3-Clause
+
 TEMPLATE = app
 TARGET = archivegen
 INCLUDEPATH += . ..
@@ -8,9 +11,6 @@ QT -= gui
 QT += qml xml concurrent
 
 CONFIG -= import_plugins
-CONFIG(lzmasdk) {
-    LIBS += -l7z
-}
 CONFIG += console
 DESTDIR = $$IFW_APP_PATH
 

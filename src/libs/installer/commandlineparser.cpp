@@ -1,30 +1,7 @@
-/**************************************************************************
-**
-** Copyright (C) 2022 The Qt Company Ltd.
-** Contact: https://www.qt.io/licensing/
-**
-** This file is part of the Qt Installer Framework.
-**
-** $QT_BEGIN_LICENSE:GPL-EXCEPT$
-** Commercial License Usage
-** Licensees holding valid commercial Qt licenses may use this file in
-** accordance with the commercial license agreement provided with the
-** Software or, alternatively, in accordance with the terms contained in
-** a written agreement between you and The Qt Company. For licensing terms
-** and conditions see https://www.qt.io/terms-conditions. For further
-** information use the contact form at https://www.qt.io/contact-us.
-**
-** GNU General Public License Usage
-** Alternatively, this file may be used under the terms of the GNU
-** General Public License version 3 as published by the Free Software
-** Foundation with exceptions as appearing in the file LICENSE.GPL3-EXCEPT
-** included in the packaging of this file. Please review the following
-** information to ensure the GNU General Public License requirements will
-** be met: https://www.gnu.org/licenses/gpl-3.0.html.
-**
-** $QT_END_LICENSE$
-**
-**************************************************************************/
+/* Copyright (C) 2026 The Qt Company Ltd.
+ *
+ * SPDX-License-Identifier: LicenseRef-Qt-Commercial OR GPL-3.0-only WITH Qt-GPL-exception-1.0
+*/
 
 #include "commandlineparser.h"
 
@@ -145,6 +122,10 @@ CommandLineParser::CommandLineParser()
                       "the original filename is used with an added \"_offline-yyyy-MM-dd\" suffix."),
         QLatin1String("filename")), CommandLineOnly);
     addOption(QCommandLineOption(QStringList()
+        << CommandLineOptions::scCreateHybridShort << CommandLineOptions::scCreateHybridLong,
+        QLatin1String("[CLI] Create hybrid offline installer from selected packages. Is used together with command create-offline."
+                    "Hybrid installer is an offline installer, but after installation maintenance tool can be used for online updates.")));
+    addOption(QCommandLineOption(QStringList()
         << CommandLineOptions::scPlatformShort << CommandLineOptions::scPlatformLong,
         QLatin1String("Use the specified platform plugin."),
         QLatin1String("plugin")));
@@ -247,6 +228,9 @@ CommandLineParser::CommandLineParser()
                       "to let the application determine the ideal thread count from the amount of logical "
                       "processor cores in the system."),
         QLatin1String("threads")));
+    addOption(QCommandLineOption(QStringList()
+        << CommandLineOptions::scLanguage,
+        QLatin1String("Override installer language for testing"), QLatin1String("language")));
 
     QCommandLineOption cleanupUpdate(CommandLineOptions::scCleanupUpdate);
     cleanupUpdate.setValueName(QLatin1String("path"));
@@ -257,6 +241,16 @@ CommandLineParser::CommandLineParser()
     cleanupUpdateOnly.setValueName(QLatin1String("path"));
     cleanupUpdateOnly.setFlags(QCommandLineOption::HiddenFromHelp);
     addOption(cleanupUpdateOnly);
+
+    QCommandLineOption mtUpdate(CommandLineOptions::scUpdateMt);
+    mtUpdate.setValueName(QLatin1String("arguments"));
+    mtUpdate.setFlags(QCommandLineOption::HiddenFromHelp);
+    addOption(mtUpdate);
+
+    QCommandLineOption mtArguments(CommandLineOptions::scMtArguments);
+    mtArguments.setValueName(QLatin1String("arguments"));
+    mtArguments.setFlags(QCommandLineOption::HiddenFromHelp);
+    addOption(mtArguments);
 
     // Deprecated options
     QCommandLineOption deprecatedUpdater(CommandLineOptions::scDeprecatedUpdater);

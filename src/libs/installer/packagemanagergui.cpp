@@ -1,30 +1,7 @@
-/**************************************************************************
-**
-** Copyright (C) 2024 The Qt Company Ltd.
-** Contact: https://www.qt.io/licensing/
-**
-** This file is part of the Qt Installer Framework.
-**
-** $QT_BEGIN_LICENSE:GPL-EXCEPT$
-** Commercial License Usage
-** Licensees holding valid commercial Qt licenses may use this file in
-** accordance with the commercial license agreement provided with the
-** Software or, alternatively, in accordance with the terms contained in
-** a written agreement between you and The Qt Company. For licensing terms
-** and conditions see https://www.qt.io/terms-conditions. For further
-** information use the contact form at https://www.qt.io/contact-us.
-**
-** GNU General Public License Usage
-** Alternatively, this file may be used under the terms of the GNU
-** General Public License version 3 as published by the Free Software
-** Foundation with exceptions as appearing in the file LICENSE.GPL3-EXCEPT
-** included in the packaging of this file. Please review the following
-** information to ensure the GNU General Public License requirements will
-** be met: https://www.gnu.org/licenses/gpl-3.0.html.
-**
-** $QT_END_LICENSE$
-**
-**************************************************************************/
+/* Copyright (C) 2026 The Qt Company Ltd.
+ *
+ * SPDX-License-Identifier: LicenseRef-Qt-Commercial OR GPL-3.0-only WITH Qt-GPL-exception-1.0
+*/
 #include "packagemanagergui.h"
 
 #include "component.h"
@@ -42,6 +19,9 @@
 #include "repositorycategory.h"
 #include "componentselectionpage_p.h"
 #include "loggingutils.h"
+#include "readyforinstallationpage_p.h"
+#include "clickablelabel.h"
+#include "labelwithpixmap.h"
 
 #include "sysinfo.h"
 #include "globals.h"
@@ -161,7 +141,7 @@ public:
     }
 
 protected:
-    bool eventFilter(QObject *obj, QEvent *event)
+    bool eventFilter(QObject *obj, QEvent *event) override
     {
         if (obj == m_widget) {
             switch(event->type()) {
@@ -249,6 +229,25 @@ public:
 
         q->updateButtonLayout();
         m_showSettingsButton = show;
+    }
+
+    void addAndOrderCustomWidgets(PackageManagerPage *p, QWidget *widget)
+    {
+        if (p->m_customWidgets.count() > 1 ) {
+            //Reorder the custom widgets based on their position
+            QMultiMap<int, QWidget*>::Iterator it = p->m_customWidgets.begin();
+            while (it != p->m_customWidgets.end()) {
+                p->layout()->removeWidget(it.value());
+                ++it;
+            }
+            it = p->m_customWidgets.begin();
+            while (it != p->m_customWidgets.end()) {
+                p->layout()->addWidget(it.value());
+                ++it;
+            }
+        } else {
+            p->layout()->addWidget(widget);
+        }
     }
 
     PackageManagerGui *q;
@@ -453,6 +452,10 @@ PackageManagerGui::PackageManagerGui(PackageManagerCore *core, QWidget *parent)
         this, &PackageManagerGui::wizardWidgetInsertionRequested);
     connect(m_core, &PackageManagerCore::wizardWidgetRemovalRequested,
             this, &PackageManagerGui::wizardWidgetRemovalRequested);
+    connect(m_core, &PackageManagerCore::wizardPageWarningInsertionRequested,
+            this, &PackageManagerGui::wizardPageWarningInsertionRequested);
+    connect(m_core, &PackageManagerCore::wizardPageWarningRemovalRequested,
+            this, &PackageManagerGui::wizardPageWarningRemovalRequested);
     connect(m_core, &PackageManagerCore::wizardPageVisibilityChangeRequested,
             this, &PackageManagerGui::wizardPageVisibilityChangeRequested, Qt::QueuedConnection);
 
@@ -462,7 +465,7 @@ PackageManagerGui::PackageManagerGui(PackageManagerCore *core, QWidget *parent)
     connect(m_core, &PackageManagerCore::setAutomatedPageSwitchEnabled,
             this, &PackageManagerGui::setAutomatedPageSwitchEnabled);
 
-    connect(this, &QWizard::customButtonClicked, this, &PackageManagerGui::customButtonClicked);
+    connect(this, &QWizard::customButtonClicked, this, &PackageManagerGui::onCustomButtonClicked);
 
     for (int i = QWizard::BackButton; i < QWizard::CustomButton1; ++i)
         d->m_defaultButtonText.insert(i, buttonText(QWizard::WizardButton(i)));
@@ -887,21 +890,7 @@ void PackageManagerGui::wizardWidgetInsertionRequested(QWidget *widget,
 
     if (PackageManagerPage *p = qobject_cast<PackageManagerPage *>(QWizard::page(page))) {
         p->m_customWidgets.insert(position, widget);
-        if (p->m_customWidgets.count() > 1 ) {
-            //Reorder the custom widgets based on their position
-            QMultiMap<int, QWidget*>::Iterator it = p->m_customWidgets.begin();
-            while (it != p->m_customWidgets.end()) {
-                p->layout()->removeWidget(it.value());
-                ++it;
-            }
-            it = p->m_customWidgets.begin();
-            while (it != p->m_customWidgets.end()) {
-                p->layout()->addWidget(it.value());
-                ++it;
-            }
-        } else {
-            p->layout()->addWidget(widget);
-        }
+        d->addAndOrderCustomWidgets(p, widget);
         packageManagerCore()->controlScriptEngine()->addToGlobalObject(p);
         packageManagerCore()->componentScriptEngine()->addToGlobalObject(p);
     }
@@ -922,6 +911,47 @@ void PackageManagerGui::wizardWidgetRemovalRequested(QWidget *widget)
     widget->setParent(nullptr);
     packageManagerCore()->controlScriptEngine()->removeFromGlobalObject(widget);
     packageManagerCore()->componentScriptEngine()->removeFromGlobalObject(widget);
+}
+
+/*!
+    Requests the insertion of warning label on \a page. Warning label consists of a warning
+    image and \a message. Widget with lower \a position number will be inserted on top.
+    Warning label is identified with \a id.
+*/
+void PackageManagerGui::wizardPageWarningInsertionRequested(const QString &message, PackageManagerCore::WizardPage page, const QString &id, int position)
+{
+    // Check if the warning is already added
+    if (findChild<LabelWithPixmap* >(QLatin1String("LabelWithPixmap_") + id)) {
+        qCDebug(QInstaller::lcDeveloperBuild) << "Warning label with id " << id << "already added";
+        return;
+    }
+
+    if (PackageManagerPage *p = qobject_cast<PackageManagerPage *>(QWizard::page(page))) {
+        LabelWithPixmap *warningLabel = new LabelWithPixmap(message, QLatin1String(":/warning.png"));
+        warningLabel->setObjectName(QLatin1String("LabelWithPixmap_") + id);
+        p->m_customWidgets.insert(position, warningLabel);
+        d->addAndOrderCustomWidgets(p, warningLabel);
+        packageManagerCore()->controlScriptEngine()->addToGlobalObject(warningLabel);
+        packageManagerCore()->componentScriptEngine()->addToGlobalObject(warningLabel);
+    }
+}
+
+/*!
+    Requests the removal of the warning label, identified with \a id, from installer page.
+*/
+void PackageManagerGui::wizardPageWarningRemovalRequested(const QString &id)
+{
+    LabelWithPixmap *warningLabel = findChild<LabelWithPixmap* >(QLatin1String("LabelWithPixmap_") + id);
+    if (!warningLabel)
+        return;
+    const QList<int> pages = pageIds();
+    for (const int id : pages) {
+        PackageManagerPage *managerPage = qobject_cast<PackageManagerPage *>(page(id));
+        managerPage->removeCustomWidget(warningLabel);
+    }
+    warningLabel->setParent(nullptr);
+    packageManagerCore()->controlScriptEngine()->removeFromGlobalObject(warningLabel);
+    packageManagerCore()->componentScriptEngine()->removeFromGlobalObject(warningLabel);
 }
 
 /*!
@@ -1143,7 +1173,7 @@ void PackageManagerGui::setSettingsButtonEnabled(bool enabled)
     Emits the settingsButtonClicked() signal when the custom button specified by \a which is
     clicked if \a which is the \uicontrol Settings button.
 */
-void PackageManagerGui::customButtonClicked(int which)
+void PackageManagerGui::onCustomButtonClicked(int which)
 {
     if (QWizard::WizardButton(which) == QWizard::CustomButton1 && d->m_showSettingsButton)
         emit settingsButtonClicked();
@@ -1436,7 +1466,7 @@ bool PackageManagerPage::validatePage()
 */
 void PackageManagerPage::removeCustomWidget(const QWidget *widget)
 {
-    for (auto it = m_customWidgets.begin(); it != m_customWidgets.end();) {
+    for (auto it = m_customWidgets.constBegin(); it != m_customWidgets.constEnd();) {
         if (it.value() == widget)
             it = m_customWidgets.erase(it);
         else
@@ -2048,6 +2078,11 @@ LicenseAgreementPage::LicenseAgreementPage(PackageManagerCore *core)
     setObjectName(QLatin1String("LicenseAgreementPage"));
     setColoredTitle(tr("License Agreement"));
 
+    m_infoLabel = new QLabel(this);
+    m_infoLabel->setWordWrap(true);
+    m_infoLabel->setObjectName(QLatin1String("LicenseInfoLabel"));
+    m_infoLabel->setVisible(false);
+
     m_licenseListWidget = new QListWidget(this);
     m_licenseListWidget->setObjectName(QLatin1String("LicenseListWidget"));
     connect(m_licenseListWidget, &QListWidget::currentItemChanged,
@@ -2070,6 +2105,7 @@ LicenseAgreementPage::LicenseAgreementPage(PackageManagerCore *core)
     licenseSplitter->setStretchFactor(1, 3);
 
     QVBoxLayout *layout = new QVBoxLayout(this);
+    layout->addWidget(m_infoLabel);
     layout->addWidget(licenseSplitter);
 
     m_acceptCheckBox = new QCheckBox(this);
@@ -2130,6 +2166,18 @@ bool LicenseAgreementPage::isComplete() const
     return m_acceptCheckBox->isChecked() && ProductKeyCheck::instance()->hasAcceptedAllLicenses();
 }
 
+/*!
+    Adds additional \a text on top of the page. By default the text is empty.
+    Text can be added using script interface.
+    sa \l{Controller Scripting}
+    sa \l{Component Scripting}
+*/
+void LicenseAgreementPage::setInfoText(const QString &text)
+{
+    m_infoLabel->setText(text);
+    m_infoLabel->setVisible(true);
+}
+
 void LicenseAgreementPage::openLicenseUrl(const QUrl &url)
 {
     QDesktopServices::openUrl(url);
@@ -2153,7 +2201,7 @@ void LicenseAgreementPage::createLicenseWidgets()
         QMap<QString, QString> licenses = priorityHash.value(priority);
         QStringList licenseNames = licenses.keys();
         licenseNames.sort(Qt::CaseInsensitive);
-        for (QString licenseName : licenseNames) {
+        for (const QString &licenseName : std::as_const(licenseNames)) {
             QListWidgetItem *item = new QListWidgetItem(licenseName, m_licenseListWidget);
             item->setData(Qt::UserRole, licenses.value(licenseName));
         }
@@ -2458,7 +2506,7 @@ TargetDirectoryPage::TargetDirectoryPage(PackageManagerCore *core)
     layout->addWidget(m_warningLabel);
 
     if (packageManagerCore()->settings().wizardShowPageList())
-        layout->setContentsMargins(QMargins(0, -1, -1, -1));
+        layout->setContentsMargins(QMargins(0, -1, -1, 0));
     setLayout(layout);
 }
 
@@ -2668,35 +2716,12 @@ void StartMenuDirectoryPage::currentItemChanged(QListWidgetItem *current)
 */
 ReadyForInstallationPage::ReadyForInstallationPage(PackageManagerCore *core)
     : PackageManagerPage(core)
-    , m_msgLabel(new QLabel)
+    , d(new ReadyForInstallationPagePrivate(this, core))
 {
     setPixmap(QWizard::WatermarkPixmap, QPixmap());
     setObjectName(QLatin1String("ReadyForInstallationPage"));
-    updatePageListTitle();
-
-    QVBoxLayout *baseLayout = new QVBoxLayout();
-    baseLayout->setObjectName(QLatin1String("BaseLayout"));
-
-    m_msgLabel->setWordWrap(true);
-    m_msgLabel->setObjectName(QLatin1String("MessageLabel"));
-    m_msgLabel->setSizePolicy(QSizePolicy::Minimum, QSizePolicy::Minimum);
-    baseLayout->addWidget(m_msgLabel);
-
-    m_taskDetailsBrowser = new QTextBrowser(this);
-    m_taskDetailsBrowser->setReadOnly(true);
-    m_taskDetailsBrowser->setObjectName(QLatin1String("TaskDetailsBrowser"));
-    m_taskDetailsBrowser->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
-    m_taskDetailsBrowser->setVisible(false);
-    baseLayout->addWidget(m_taskDetailsBrowser, 1);
-
+    setColoredTitle(tr("Installation Summary"));
     setCommitPage(true);
-
-    if (packageManagerCore()->settings().wizardShowPageList())
-        baseLayout->setContentsMargins(QMargins(0, -1, -1, -1));
-    setLayout(baseLayout);
-
-    connect(core, &PackageManagerCore::installerBinaryMarkerChanged,
-            this, &ReadyForInstallationPage::updatePageListTitle);
 }
 
 /*!
@@ -2706,50 +2731,7 @@ ReadyForInstallationPage::ReadyForInstallationPage(PackageManagerCore *core)
 */
 void ReadyForInstallationPage::entering()
 {
-    setComplete(false);
-
-    if (packageManagerCore()->isUninstaller()) {
-        m_taskDetailsBrowser->setVisible(false);
-        setButtonText(QWizard::CommitButton, tr("U&ninstall"));
-        setColoredTitle(tr("Ready to Uninstall"));
-        m_msgLabel->setText(tr("All required information is now available to begin removing %1 from your computer.<br>"
-            "<font color=\"red\">The program directory %2 will be deleted completely</font>, "
-            "including all content in that directory!")
-            .arg(productName(),
-                QDir::toNativeSeparators(QDir(packageManagerCore()->value(scTargetDir))
-            .absolutePath())));
-        setComplete(true);
-        return;
-    } else if (packageManagerCore()->isMaintainer()) {
-        setButtonText(QWizard::CommitButton, tr("U&pdate"));
-        setColoredTitle(tr("Ready to Update Packages"));
-        m_msgLabel->setText(tr("All required information is now available to begin updating your installation."));
-    } else if (packageManagerCore()->isOfflineGenerator()) {
-        setButtonText(QWizard::CommitButton, tr("Create Offline Installer"));
-        setColoredTitle(tr("Ready to Create Offline Installer"));
-        m_msgLabel->setText(tr("All required information is now available to create an offline installer for selected components."));
-    } else {
-        Q_ASSERT(packageManagerCore()->isInstaller());
-        setButtonText(QWizard::CommitButton, tr("&Install"));
-        setColoredTitle(tr("Ready to Install"));
-        m_msgLabel->setText(tr("All required information is now available to begin installing %1 on your computer.")
-            .arg(productName()));
-    }
-
-    bool componentsOk = packageManagerCore()->recalculateAllComponents();
-    const QString htmlOutput = packageManagerCore()->componentResolveReasons();
-
-    qCDebug(QInstaller::lcInstallerInstallLog).noquote() << htmlToString(htmlOutput);
-    m_taskDetailsBrowser->setHtml(htmlOutput);
-    m_taskDetailsBrowser->setVisible(!componentsOk || LoggingHandler::instance().isVerbose());
-    setComplete(componentsOk);
-
-    if (packageManagerCore()->checkAvailableSpace()) {
-        m_msgLabel->setText(QString::fromLatin1("%1 %2").arg(m_msgLabel->text(), packageManagerCore()->availableSpaceMessage()));
-    } else {
-        m_msgLabel->setText(packageManagerCore()->availableSpaceMessage());
-        setComplete(false);
-    }
+    setComplete(d->entering());
 }
 
 /*!
@@ -2759,22 +2741,6 @@ void ReadyForInstallationPage::entering()
 void ReadyForInstallationPage::leaving()
 {
     setButtonText(QWizard::CommitButton, gui()->defaultButtonText(QWizard::CommitButton));
-}
-
-/*!
-    Updates page list title based on installer binary type.
-*/
-void ReadyForInstallationPage::updatePageListTitle()
-{
-    PackageManagerCore *core = packageManagerCore();
-    if (core->isOfflineGenerator())
-        setPageListTitle(tr("Ready to Create Offline Installer"));
-    else if (core->isInstaller())
-        setPageListTitle(tr("Ready to Install"));
-    else if (core->isMaintainer())
-        setPageListTitle(tr("Ready to Update"));
-    else if (core->isUninstaller())
-        setPageListTitle(tr("Ready to Uninstall"));
 }
 
 // -- PerformInstallationPage
@@ -3043,12 +3009,23 @@ FinishedPage::FinishedPage(PackageManagerCore *core)
     m_msgLabel->setObjectName(QLatin1String("MessageLabel"));
     m_msgLabel->setTextInteractionFlags(Qt::TextBrowserInteraction);
 
+    m_locationLabel = new ClickableLabel(QLatin1String(), QLatin1String("LocationLabel"));
+    m_locationLabel->setVisible(false);
+    connect(m_locationLabel, &ClickableLabel::clicked, this, &FinishedPage::locationLinkActivated);
+
+    m_clickFinishLabel = new QLabel(this);
+    m_clickFinishLabel->setVisible(false);
+    m_clickFinishLabel->setWordWrap(true);
+    m_clickFinishLabel->setObjectName(QLatin1String("FinishText"));
+
     m_runItCheckBox = new QCheckBox(this);
     m_runItCheckBox->setObjectName(QLatin1String("RunItCheckBox"));
     m_runItCheckBox->setChecked(true);
 
     QVBoxLayout *layout = new QVBoxLayout(this);
     layout->addWidget(m_msgLabel);
+    layout->addWidget(m_locationLabel);
+    layout->addWidget(m_clickFinishLabel);
     layout->addWidget(m_runItCheckBox);
     if (packageManagerCore()->settings().wizardShowPageList())
         layout->setContentsMargins(QMargins(0, -1, -1, -1));
@@ -3100,55 +3077,64 @@ void FinishedPage::entering()
     }
 
     gui()->updateButtonLayout();
+    if (packageManagerCore()->status() != PackageManagerCore::EssentialUpdated
+            && packageManagerCore()->isMaintainer()) {
+        QAbstractButton *cancelB = gui()->button(QWizard::CancelButton);
+        if (QPushButton *const b = qobject_cast<QPushButton *>(cancelB))
+            b->setDefault(true);
+    }
 
     if (m_commitButton) {
         disconnect(m_commitButton, &QAbstractButton::clicked, this, &FinishedPage::handleFinishClicked);
         connect(m_commitButton, &QAbstractButton::clicked, this, &FinishedPage::handleFinishClicked);
     }
 
-    QString finishedText;
-    finishedText.append(QLatin1String("\n\n"));
-    finishedText.append(tr("Click %1 to close the %2 Setup.")
+    m_clickFinishLabel->setText(QLatin1String("\n") + tr("Select %1 to close the %2 Setup.")
                             .arg(gui()->defaultButtonText(QWizard::FinishButton).remove(QLatin1Char('&')), productName()));
-    if (packageManagerCore()->status() == PackageManagerCore::Success
-            || packageManagerCore()->status() == PackageManagerCore::EssentialUpdated) {
+    QString finishedText;
 
-        if (packageManagerCore()->containsValue(QLatin1String("FinishedText"))) {
-            finishedText = packageManagerCore()->value(QLatin1String("FinishedText"));
-        } else {
-            if (!packageManagerCore()->isUninstaller()) {
-                finishedText.prepend(packageManagerCore()->value(scTargetDir));
-                finishedText.prepend(QLatin1String("\n"));
-                finishedText.prepend(tr("You will find your installation in this location on your computer:"));
-                finishedText.prepend(QLatin1String("\n\n"));
-            }
-            if (packageManagerCore()->isUninstaller())
-                finishedText.prepend(tr("%1 has now been uninstalled from your computer.").arg(productName()));
-            else if (packageManagerCore()->isUpdater())
-                finishedText.prepend(tr("%1 has now been updated on your computer.").arg(productName()));
-            else if (packageManagerCore()->isOfflineGenerator())
-                finishedText.prepend(tr("Offline installer has now been generated."));
-            else
-                finishedText.prepend(tr("%1 has now been installed on your computer.").arg(productName()));
+    bool installationSucceeded = true;
+    if (packageManagerCore()->containsValue(QLatin1String("FinishedText"))) {
+        finishedText = packageManagerCore()->value(QLatin1String("FinishedText"));
+    } else if (packageManagerCore()->status() == PackageManagerCore::Success
+            || packageManagerCore()->status() == PackageManagerCore::EssentialUpdated) {
+        m_clickFinishLabel->setVisible(true);
+        if (!packageManagerCore()->isUninstaller()) {
+            m_locationLabel->setText(packageManagerCore()->value(scTargetDir));
+            m_locationLabel->setVisible(true);
+            finishedText.prepend(tr("You find your installation in this location on your computer:"));
+            finishedText.prepend(QLatin1String("\n\n"));
         }
-        if (!packageManagerCore()->isUninstaller()
-                && !packageManagerCore()->isOfflineGenerator()
-                && !packageManagerCore()->value(scRunProgram).isEmpty()) {
-            m_runItCheckBox->show();
-            m_runItCheckBox->setText(packageManagerCore()->value(scRunProgramDescription,
-                tr("Run %1 now.")).arg(productName()));
-            m_msgLabel->setText(finishedText);
-            return; // job done
-        }
+        if (packageManagerCore()->isUninstaller())
+            finishedText.prepend(tr("%1 has now been uninstalled from your computer.").arg(productName()));
+        else if (packageManagerCore()->isUpdater())
+            finishedText.prepend(tr("%1 has now been updated on your computer.").arg(productName()));
+        else if (packageManagerCore()->isOfflineGenerator())
+            finishedText.prepend(tr("Offline installer has now been generated."));
+        else
+            finishedText.prepend(tr("%1 has now been installed on your computer.").arg(productName()));
     } else {
         // TODO: how to handle this using the config.xml
         finishedText.prepend(tr("%1 installation was not complete or was interrupted by some reason.").arg(productName()));
+        m_clickFinishLabel->setVisible(true);
         setColoredTitle(tr("%1 installation was unsuccessful.").arg(productName()));
         setPageListTitle(tr("Finished"));
+        installationSucceeded = false;
     }
+
     m_msgLabel->setText(finishedText);
-    m_runItCheckBox->hide();
-    m_runItCheckBox->setChecked(false);
+
+    if (!packageManagerCore()->isUninstaller()
+            && !packageManagerCore()->isOfflineGenerator()
+            && !packageManagerCore()->value(scRunProgram).isEmpty()
+            && installationSucceeded) {
+        m_runItCheckBox->show();
+        m_runItCheckBox->setText(packageManagerCore()->value(scRunProgramDescription,
+                tr("Run %1 now.")).arg(productName()));
+    } else {
+        m_runItCheckBox->hide();
+        m_runItCheckBox->setChecked(false);
+    }
 }
 
 /*!
@@ -3193,6 +3179,11 @@ void FinishedPage::cleanupChangedConnects()
         disconnect(gui()->button(QWizard::CommitButton), &QAbstractButton::clicked,
                    this, &FinishedPage::cleanupChangedConnects);
     }
+}
+
+void FinishedPage::locationLinkActivated()
+{
+    QInstaller::showInGraphicalShell(m_locationLabel->text());
 }
 
 // -- RestartPage

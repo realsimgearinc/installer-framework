@@ -1,3 +1,48 @@
+4.11.0
+- 3rdparty: update libarchive sources to 3.8.5
+- Fix mac maintenance tool update (QTIFW-3759)
+- Fix potential DLL hijacking in Windows (QTIFW-2445)
+- Fix script usage for local installed packages (QTIFW-3884)
+- Fix component calculating in CLI mode (QTIFW-3873)
+- Change default button in finished -page (QTIFW-3858)
+- Build IFW binaries as universal in macOS
+- Build IFW binaries with Qt 6.9.3
+- Improve CLI input handling (QTIFW-3764)
+- Inform about metadata download fail (QTIFW-3829)
+- Improve lock acquisition error message for better clarity (QTIFW-3459)
+- Convert missing backup error into warning during undo (QTIFW-3290)
+- Support parallel data download (QTIFW-1151
+- Fix variable replace (QTIFW-2945)
+- Fix repository action handling (QTIFW-3730)
+- Add possibility to add warning labels from script (QTIFW-3555)
+- Add warning about space usage (QTIFW-3740)
+- Add possibility to add text to LiceseAgreementPage (QTIFW-3626)
+- Fix warning text on installation folder selection (QTIFW-3644)
+- Check component name syntax in repogen and binarycreator (QTIFW-3823)
+
+4.10.0
+- 3rdparty: remove bundled LZMA SDK (QTIFW-3819)
+- 3rdparty: patch libarchive to use GetTempPath2 when available
+- 3rdparty: update libarchive sources to 3.7.9 (QTIFW-3770)
+- Remove empty folders when uninstalling (QTIFW-3656)
+- Add operation for stopping processes (QTIFW-3745)
+- Make installation location a link (QTIFW-3628)
+- Update documentation screenshots (QTIFW-3739)
+- Show space exceeded -warning(QTIFW-3740)
+- Fix calculation of installation size (QTIFW-3757)
+- Binarycreator: Fix image reading from config.xml (QTIFW-3800)
+- fix: remove trailing comma in Chinese translation for seconds (QTIFW-3799)
+- CLI: Fix unnecessary uninstall of virtual, non-tristate components (QTIFW-3798)
+- Add size information to component summary view (QTIFW-3752)
+- Update size to contain also uninstallable components (QTIFW-3742)
+- Allow hybrid MT with offline installer (QTIFW-3726)
+- Update 'Ready for Installation' -page (QTIFW-3548, QTIFW-3549)
+- Fix FinishedText overriding (QTIFW-3746)
+- Add CLI option to change language for testing (QTIFW-3635)
+- DOC: Fix bug in maintenance tool update documentation (QTIFW-3715)
+- Force use of content verification
+- Fix build against Qt 6.8
+
 4.9.0
 - Build IFW binaries with Qt6.7.2
 - 3rdparty: update libarchive sources to 3.7.7 (QTIFW-3688)

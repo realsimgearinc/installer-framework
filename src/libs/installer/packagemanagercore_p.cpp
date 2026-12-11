@@ -1,30 +1,7 @@
-/**************************************************************************
-**
-** Copyright (C) 2024 The Qt Company Ltd.
-** Contact: https://www.qt.io/licensing/
-**
-** This file is part of the Qt Installer Framework.
-**
-** $QT_BEGIN_LICENSE:GPL-EXCEPT$
-** Commercial License Usage
-** Licensees holding valid commercial Qt licenses may use this file in
-** accordance with the commercial license agreement provided with the
-** Software or, alternatively, in accordance with the terms contained in
-** a written agreement between you and The Qt Company. For licensing terms
-** and conditions see https://www.qt.io/terms-conditions. For further
-** information use the contact form at https://www.qt.io/contact-us.
-**
-** GNU General Public License Usage
-** Alternatively, this file may be used under the terms of the GNU
-** General Public License version 3 as published by the Free Software
-** Foundation with exceptions as appearing in the file LICENSE.GPL3-EXCEPT
-** included in the packaging of this file. Please review the following
-** information to ensure the GNU General Public License requirements will
-** be met: https://www.gnu.org/licenses/gpl-3.0.html.
-**
-** $QT_END_LICENSE$
-**
-**************************************************************************/
+/* Copyright (C) 2026 The Qt Company Ltd.
+ *
+ * SPDX-License-Identifier: LicenseRef-Qt-Commercial OR GPL-3.0-only WITH Qt-GPL-exception-1.0
+*/
 #include "packagemanagercore_p.h"
 
 #include "adminauthorization.h"
@@ -74,8 +51,6 @@
 
 #include <QXmlStreamReader>
 #include <QXmlStreamWriter>
-
-#include <errno.h>
 
 #ifdef Q_OS_WIN
 #include <qt_windows.h>
@@ -164,7 +139,6 @@ PackageManagerCorePrivate::PackageManagerCorePrivate(PackageManagerCore *core)
     , m_localPackageHub(std::make_shared<LocalPackageHub>())
     , m_status(PackageManagerCore::Unfinished)
     , m_needsHardRestart(false)
-    , m_testChecksum(false)
     , m_launchedAsRoot(AdminAuthorization::hasAdminRights())
     , m_commandLineInstance(false)
     , m_defaultInstall(false)
@@ -201,6 +175,8 @@ PackageManagerCorePrivate::PackageManagerCorePrivate(PackageManagerCore *core)
     , m_allowCompressedRepositoryInstall(false)
 #endif
     , m_connectedOperations(0)
+    , m_hybridInstaller(PackageManagerCore::NonHybrid)
+    , m_installationResourcesSpace(0)
 {
 }
 
@@ -211,7 +187,6 @@ PackageManagerCorePrivate::PackageManagerCorePrivate(PackageManagerCore *core, q
     , m_localPackageHub(std::make_shared<LocalPackageHub>())
     , m_status(PackageManagerCore::Unfinished)
     , m_needsHardRestart(false)
-    , m_testChecksum(false)
     , m_launchedAsRoot(AdminAuthorization::hasAdminRights())
     , m_commandLineInstance(false)
     , m_defaultInstall(false)
@@ -248,6 +223,8 @@ PackageManagerCorePrivate::PackageManagerCorePrivate(PackageManagerCore *core, q
     , m_allowCompressedRepositoryInstall(false)
 #endif
     , m_connectedOperations(0)
+    , m_hybridInstaller(PackageManagerCore::NonHybrid)
+    , m_installationResourcesSpace(0)
 {
     foreach (const OperationBlob &operation, performedOperations) {
         std::unique_ptr<QInstaller::Operation> op(KDUpdater::UpdateOperationFactory::instance()
@@ -404,14 +381,14 @@ bool PackageManagerCorePrivate::buildComponentTree(QHash<QString, Component*> &c
         // now we can preselect components in the tree
         foreach (QInstaller::Component *component, components) {
             // set the checked state for all components without child (means without tristate)
-            // set checked state also for installed virtual tristate componets as otherwise
+            // set checked state also for installed virtual componets as otherwise
             // those will be uninstalled
             if (component->isCheckable() && !component->isTristate()) {
                 if (component->isDefault() && isInstaller())
                     component->setCheckState(Qt::Checked);
                 else if (component->isInstalled())
                     component->setCheckState(Qt::Checked);
-            } else if (component->isVirtual() && component->isInstalled() && component->isTristate()) {
+            } else if (component->isVirtual() && component->isInstalled()) {
                 component->setCheckState(Qt::Checked);
             }
         }
@@ -467,7 +444,8 @@ bool PackageManagerCorePrivate::buildComponentAliases()
         for (const auto *alias : aliasList) {
             // Create a new alias object for package manager core to take ownership of
             ComponentAlias *newAlias = new ComponentAlias(m_core);
-            for (const QString &key : alias->keys())
+            QStringList aliasKeys = alias->keys();
+            for (const QString &key : std::as_const(aliasKeys))
                 newAlias->setValue(key, alias->value(key));
 
             m_componentAliases.insert(alias->name(), newAlias);
@@ -496,7 +474,7 @@ bool PackageManagerCorePrivate::buildComponentAliases()
                 << QInstaller::splitStringWithComma(alias->value(scOptionalAliases)));
         }
     };
-    for (const QString &installComponent : m_componentsToBeInstalled) {
+    for (const QString &installComponent : std::as_const(m_componentsToBeInstalled)) {
         ComponentAlias *alias = m_componentAliases.value(installComponent);
         if (!alias)
             continue;
@@ -717,7 +695,9 @@ UninstallerCalculator *PackageManagerCorePrivate::uninstallerCalculator() const
         PackageManagerCorePrivate *const pmcp = const_cast<PackageManagerCorePrivate *> (this);
 
         QList<Component*> installedComponents;
-        foreach (const QString &name, pmcp->localInstalledPackages().keys()) {
+        LocalPackagesMap packageMap = pmcp->localInstalledPackages();
+        for (auto it = packageMap.cbegin(); it != packageMap.cend(); ++it) {
+            const QString &name = it.key();
             if (Component *component = m_core->componentByName(PackageManagerCore::checkableName(name))) {
                 if (!component->uninstallationRequested())
                     installedComponents.append(component);
@@ -915,7 +895,7 @@ QString PackageManagerCorePrivate::maintenanceToolName() const
 #elif defined(Q_OS_WIN)
     filename += QLatin1String(".exe");
 #endif
-    return QString::fromLatin1("%1/%2").arg(targetDir()).arg(filename);
+    return QString::fromLatin1("%1/%2").arg(targetDir(), filename);
 }
 
 QString PackageManagerCorePrivate::maintenanceToolAliasPath() const
@@ -948,7 +928,17 @@ QString PackageManagerCorePrivate::offlineBinaryName() const
     if (!filename.endsWith(suffix))
         filename += suffix;
 #endif
-    return QString::fromLatin1("%1/%2").arg(targetDir()).arg(filename);
+    return QString::fromLatin1("%1/%2").arg(targetDir(), filename);
+}
+
+void PackageManagerCorePrivate::setHybridInstaller(const PackageManagerCore::HybridInstaller hybridInstaller)
+{
+    m_hybridInstaller = hybridInstaller;
+}
+
+bool PackageManagerCorePrivate::isHybridInstaller() const
+{
+    return m_hybridInstaller;
 }
 
 QString PackageManagerCorePrivate::datFileName()
@@ -1159,7 +1149,7 @@ void PackageManagerCorePrivate::stopProcessesForUpdates(const QList<Component*> 
     processList.erase(std::unique(processList.begin(), processList.end()), processList.end());
     if (processList.isEmpty())
         return;
-
+#if defined(Q_OS_UNIX)
     uint retryCount = 5;
     while (true) {
         const QStringList processes = checkRunningProcessesFromList(processList);
@@ -1168,9 +1158,9 @@ void PackageManagerCorePrivate::stopProcessesForUpdates(const QList<Component*> 
 
         const QMessageBox::StandardButton button =
             MessageBoxHandler::warning(MessageBoxHandler::currentBestSuitParent(),
-            QLatin1String("stopProcessesForUpdates"), tr("Stop Processes"), tr("These processes "
-            "should be stopped to continue:\n\n%1").arg(QDir::toNativeSeparators(processes
-            .join(QLatin1String("\n")))), QMessageBox::Retry | QMessageBox::Ignore
+            QLatin1String("stopProcessesForUpdates"), tr("Stop Processes"), tr("These processes need to be "
+            "terminated to continue setup:<br><br>%1").arg(QDir::toNativeSeparators(processes
+            .join(QLatin1String("<br>")))), QMessageBox::Retry | QMessageBox::Ignore
             | QMessageBox::Cancel, QMessageBox::Cancel);
         if (button == QMessageBox::Ignore)
             return;
@@ -1185,6 +1175,50 @@ void PackageManagerCorePrivate::stopProcessesForUpdates(const QList<Component*> 
         if (--retryCount == 0)
             throw Error(tr("Retry count exceeded"));
     }
+#else
+    const QStringList processes = checkRunningProcessesFromList(processList);
+    if (processes.isEmpty())
+        return;
+
+    const QMessageBox::StandardButton button =
+        MessageBoxHandler::warning(MessageBoxHandler::currentBestSuitParent(),
+        QLatin1String("stopProcessesForUpdates"), tr("Stop Processes"), tr("These processes need to be "
+        "terminated to continue setup:<br><br>%1<br><br>Is this ok?").arg(QDir::toNativeSeparators(processes
+        .join(QLatin1String("<br>")))), QMessageBox::Ok | QMessageBox::Cancel, QMessageBox::Ok);
+    if (button == QMessageBox::Cancel) {
+        m_core->setCanceled();
+        throw Error(tr("Installation canceled by user"));
+    }
+
+    std::unique_ptr<Operation> operation(KDUpdater::UpdateOperationFactory::instance()
+        .create(QLatin1String("StopProcessForUpdate"), m_core));
+
+    const QStringList arguments(processes.join(QLatin1String(",")));
+    operation->setArguments(arguments);
+
+    bool ignoreError = false;
+    bool ok = runOperation(operation.get(), Operation::OperationType::Perform);
+    while (!ok && !ignoreError && m_core->status() != PackageManagerCore::Canceled) {
+        qCDebug(QInstaller::lcInstallerInstallLog) << QString::fromLatin1("Operation \"%1\" with arguments "
+            "\"%2\" failed: %3").arg(operation->name(), operation->arguments()
+            .join(QLatin1String("; ")), operation->errorString());
+        const QMessageBox::StandardButton button =
+            MessageBoxHandler::warning(MessageBoxHandler::currentBestSuitParent(),
+            QLatin1String("stopProcessesForUpdates"), tr("Installer Error"),
+            tr("Error during stopping running processes:<br>%1").arg(operation->errorString()),
+            QMessageBox::Retry | QMessageBox::Ignore | QMessageBox::Cancel, QMessageBox::Cancel);
+
+        if (button == QMessageBox::Retry)
+            ok = runOperation(operation.get(), Operation::OperationType::Perform);
+        else if (button == QMessageBox::Ignore)
+            ignoreError = true;
+        else if (button == QMessageBox::Cancel)
+            m_core->interrupt();
+    }
+
+    if (!ok && !ignoreError)
+        throw Error(tr("Error during stopping running processes: %1").arg(operation->errorString()));
+#endif
 }
 
 int PackageManagerCorePrivate::countProgressOperations(const OperationList &operations)
@@ -2323,8 +2357,10 @@ bool PackageManagerCorePrivate::runOfflineGenerator()
         ProgressCoordinator::instance()->emitLabelAndDetailTextChanged(tr("Preparing installer configuration..."));
 
         // Create copy of internal config file and data, remove repository related elements
-        QInstaller::trimmedCopyConfigData(m_data.settingsFilePath(), tempSettingsFilePath,
-            QStringList() << scRemoteRepositories << scRepositoryCategories);
+        QStringList elementsToRemoveTags;
+        if (!isHybridInstaller())
+            elementsToRemoveTags << scRemoteRepositories << scRepositoryCategories;
+        QInstaller::trimmedCopyConfigData(m_data.settingsFilePath(), tempSettingsFilePath, elementsToRemoveTags);
 
         // Assemble final installer binary
         QInstallerTools::BinaryCreatorArgs args;
@@ -2335,6 +2371,7 @@ bool PackageManagerCorePrivate::runOfflineGenerator()
 #endif
         args.templateBinary = offlineBinaryTempName;
         args.offlineOnly = true;
+        args.hybridInstaller = isHybridInstaller();
         args.configFile = tempSettingsFilePath;
         args.ftype = QInstallerTools::Include;
         // Add possible custom resources
@@ -2611,7 +2648,11 @@ void PackageManagerCorePrivate::installComponent(Component *component, double pr
 
     if (!component->stopProcessForUpdateRequests().isEmpty()) {
         Operation *stopProcessForUpdatesOp = KDUpdater::UpdateOperationFactory::instance()
+#ifdef Q_OS_WIN
+            .create(QLatin1String("StopProcessForUpdate"), m_core);
+#else
             .create(QLatin1String("FakeStopProcessForUpdate"), m_core);
+#endif
         const QStringList arguments(component->stopProcessForUpdateRequests().join(QLatin1String(",")));
         stopProcessForUpdatesOp->setArguments(arguments);
         addPerformed(stopProcessForUpdatesOp);
@@ -2719,6 +2760,40 @@ void PackageManagerCorePrivate::setComponentSelection(const QString &id, Qt::Che
     const QModelIndex &idx = model->indexFromComponentName(component->treeName());
     if (idx.isValid())
         model->setData(idx, state, Qt::CheckStateRole);
+}
+
+quint64 PackageManagerCorePrivate::installationResourcesSpace()
+{
+    if (m_installationResourcesSpace > 0 || !isInstaller()) // already calculated or MT
+        return m_installationResourcesSpace;
+
+    if (m_core->createLocalRepositoryFromBinary()) {
+        QList<Component *> allComponents = m_core->components(PackageManagerCore::ComponentType::All);
+        for (const QInstaller::Component *component : std::as_const(allComponents))
+            m_installationResourcesSpace += m_core->size(component, scCompressedSize);
+    }
+
+    //Maintenancetool size if not extracted from a repository
+    if (m_core->installerBaseBinary().isEmpty() && !m_disableWriteMaintenanceTool) {
+        try {
+            QString binaryName = installerBinaryPath();
+#ifdef Q_OS_MACOS
+            m_installationResourcesSpace += QFile(binaryName).size();
+#else
+            QFile input;
+            input.setFileName(binaryName);
+
+            QInstaller::openForRead(&input);
+            BinaryLayout layout = BinaryContent::binaryLayout(&input, BinaryContent::MagicCookie);
+
+            m_installationResourcesSpace += layout.endOfBinaryContent - layout.binaryContentSize;
+#endif
+        } catch (const Error &e) {
+            qCWarning(QInstaller::lcDeveloperBuild) << "Could not add maintenance tool size to required disk space. " << qPrintable(e.message());
+            m_installationResourcesSpace += scEstimatedMaintenancetoolSize;
+        }
+    }
+    return m_installationResourcesSpace;
 }
 
 // -- private
@@ -2830,19 +2905,9 @@ void PackageManagerCorePrivate::registerMaintenanceTool()
         settings.setValue(QLatin1String("ModifyPath"), QString(quoted(maintenanceTool)
             + QLatin1String(" --") + CommandLineOptions::scStartPackageManagerLong));
     }
-    // required disk space of the installed components
+
     quint64 estimatedSizeKB = m_core->requiredDiskSpace() / 1024;
-    // add required space for the maintenance tool
-    estimatedSizeKB += QFileInfo(maintenanceTool).size() / 1024;
-    if (m_core->createLocalRepositoryFromBinary()) {
-        // add required space for a local repository
-        quint64 result(0);
-        foreach (QInstaller::Component *component,
-            m_core->components(PackageManagerCore::ComponentType::All)) {
-            result += m_core->size(component, scCompressedSize);
-        }
-        estimatedSizeKB += result / 1024;
-    }
+
     // Windows can only handle 32bit REG_DWORD (max. recordable installation size is 4TiB)
     const quint64 limit = std::numeric_limits<quint32>::max(); // maximum 32 bit value
     if (estimatedSizeKB <= limit)
@@ -3007,6 +3072,9 @@ QList<ComponentAlias *> PackageManagerCorePrivate::componentAliases()
 
 bool PackageManagerCorePrivate::fetchMetaInformationFromRepositories(DownloadType type)
 {
+    if (isOfflineOnly() && type != CompressedPackage)
+        return true;
+
     m_updates = false;
     m_repoFetched = false;
     m_updateSourcesAdded = false;
@@ -3025,6 +3093,9 @@ bool PackageManagerCorePrivate::fetchMetaInformationFromRepositories(DownloadTyp
         switch (m_metadataJob.error()) {
             case QInstaller::UserIgnoreError:
                 break;  // we can simply ignore this error, the user knows about it
+            case QInstaller::MetaDownloadError:
+                emit m_core->metadataDownloadFailed();
+                // fall through on purpose
             default:
                 setStatus(PackageManagerCore::Failure, m_metadataJob.errorString());
                 return m_repoFetched;
@@ -3088,7 +3159,8 @@ void PackageManagerCorePrivate::restoreCheckState()
     if (m_coreCheckedHash.isEmpty())
         return;
 
-    foreach (Component *component, m_coreCheckedHash.keys()) {
+    for (auto it = m_coreCheckedHash.cbegin(); it != m_coreCheckedHash.cend(); ++it) {
+        Component *component = it.key();
         component->setCheckState(m_coreCheckedHash.value(component));
         // Never allow component to be checked when it is unstable
         // and not installed
@@ -3111,14 +3183,17 @@ void PackageManagerCorePrivate::storeCheckState()
 
 void PackageManagerCorePrivate::updateComponentInstallActions()
 {
-    for (Component *component : m_core->components(PackageManagerCore::ComponentType::All)) {
+    QList<Component *> components = m_core->components(PackageManagerCore::ComponentType::All);
+    for (Component *component : std::as_const(components)) {
         component->setInstallAction(component->isInstalled()
               ? ComponentModelHelper::KeepInstalled
               : ComponentModelHelper::KeepUninstalled);
     }
-    for (Component *component : uninstallerCalculator()->resolvedComponents())
+    QList<Component *> uninstallResolvedComponentList = uninstallerCalculator()->resolvedComponents();
+    for (Component *component : std::as_const(uninstallResolvedComponentList))
         component->setInstallAction(ComponentModelHelper::Uninstall);
-    for (Component *component : installerCalculator()->resolvedComponents())
+    QList<Component *> installResolvedComponentList = installerCalculator()->resolvedComponents();
+    for (Component *component : std::as_const(installResolvedComponentList))
         component->setInstallAction(ComponentModelHelper::Install);
 }
 
@@ -3126,7 +3201,7 @@ bool PackageManagerCorePrivate::enableAllCategories()
 {
     QSet<RepositoryCategory> repoCategories = m_data.settings().repositoryCategories();
     bool additionalRepositoriesEnabled = false;
-    for (const auto &category : repoCategories) {
+    for (const auto &category : std::as_const(repoCategories)) {
         if (!category.isEnabled()) {
             additionalRepositoriesEnabled = true;
             enableRepositoryCategory(category, true);
@@ -3203,10 +3278,40 @@ void PackageManagerCorePrivate::deferredRename(const QString &oldName, const QSt
     }
     QProcessWrapper::startDetached2(newName, arguments);
 #elif defined Q_OS_MACOS
-    // In macos oldName is the name of the maintenancetool we got from repository
-    // It might be extracted to a folder to avoid overlapping with running maintenancetool
-    // Here, ditto renames it to newName (and possibly moves from the subfolder).
-    if (oldName != newName) {
+    if (isUpdater()) {
+        QDir updaterDir(getAppBundlePath());
+        updaterDir.cdUp();
+        const QString &updaterName = updaterDir.path() + QDir::separator() + scMaintenanceToolUpdater;
+
+        if (QFile::exists(updaterName)) {
+            QStringList arguments;
+            const QString &restartStr = restart ? scTrue : scFalse;
+            arguments.append(QLatin1String("--") + CommandLineOptions::scUpdateMt);
+            arguments.append(QString(oldName + QLatin1String(",")
+                                     + newName + QLatin1String(",")
+                                     + QString::number(QCoreApplication::applicationPid()) + QLatin1String(",")
+                                     + restartStr));
+            if (restart) {
+                // Restart with same command line arguments as first executable
+                arguments.append(QLatin1String("--") + CommandLineOptions::scMtArguments);
+                QStringList mtArguments = QCoreApplication::arguments();
+                mtArguments.removeFirst(); // Remove program name
+                arguments.append(mtArguments.join(QLatin1String(" ")));
+            }
+            QProcessWrapper wrapper;
+            bool isStarted = wrapper.startDetached2(updaterName, arguments);
+
+            if (!isStarted) {
+                qCWarning(QInstaller::lcInstallerInstallLog()) << "Could not start " << updaterName
+                    << " with arguments: " << arguments
+                    << " for maintenance tool update: ";
+            }
+        } else {
+            qCWarning(QInstaller::lcInstallerInstallLog) << "Cannot update maintenancetool."
+                << updaterName << " does not exist.";
+            SelfRestarter::setRestartOnQuit(restart);
+        }
+    } else if (isInstaller() && oldName != newName) {
         //1. Rename/move maintenancetool
         QProcessWrapper process;
         process.start(QLatin1String("ditto"), QStringList() << oldName << newName);
@@ -3220,20 +3325,21 @@ void PackageManagerCorePrivate::deferredRename(const QString &oldName, const QSt
         QString targetDirectoryPath = QDir::cleanPath(targetDir());
 
         //Make sure there is subdirectory in the targetdir so we don't delete the installation
-        if (subDirectoryPath.startsWith(targetDirectoryPath) && subDirectoryPath != targetDirectoryPath)
+        if (subDirectoryPath.startsWith(targetDirectoryPath) && subDirectoryPath != targetDirectoryPath) {
+            // Remove immutability and clear extended attribute from maintennacetool app bundle
+            // otherwise the remove might fail in privileged folder
+            m_core->execute(QLatin1String("chflags"), QStringList() << QLatin1String("-R") << QLatin1String("nouchg") << oldName);
+            m_core->execute(QLatin1String("/bin/rm"), QStringList() << QLatin1String("-rf") << oldName);
             subDirectory.removeRecursively();
-    }
+        }
 
-    //3. If new maintenancetool name differs from original, remove the original maintenance tool
-    if (!isInstaller()) {
-        QString currentAppBundlePath = getAppBundlePath();
-        if (currentAppBundlePath != newName) {
-            QDir oldBundlePath(currentAppBundlePath);
-            oldBundlePath.removeRecursively();
+        //3. Remove updater
+        QFile updaterFile(targetDir() + QDir::separator() + scMaintenanceToolUpdater);
+        if (!updaterFile.remove()) {
+            qCWarning(QInstaller::lcDeveloperBuild()) << "Could not remove " << updaterFile.fileName()
+                                                      << updaterFile.errorString();
         }
     }
-    SelfRestarter::setRestartOnQuit(restart);
-
 #elif defined Q_OS_LINUX
     QFile::remove(newName);
     QFile::rename(oldName, newName);
@@ -3345,6 +3451,9 @@ bool PackageManagerCorePrivate::calculateComponentsAndRun()
     } else if (componentsOk && acceptLicenseAgreements()) {
         try {
             loadComponentScripts(installerCalculator()->resolvedComponents(), true);
+            // Recalculate components again, script might have added new dependencies etc.
+            if (!m_core->recalculateAllComponents())
+                return false;
         }  catch (const Error &error) {
             qCWarning(QInstaller::lcInstallerInstallLog) << error.message();
             return false;
@@ -3396,7 +3505,7 @@ bool PackageManagerCorePrivate::acceptLicenseAgreements() const
 
         QStringList licenseNames = licenses.keys();
         licenseNames.sort(Qt::CaseInsensitive);
-        for (QString licenseName : licenseNames) {
+        for (const QString &licenseName : std::as_const(licenseNames)) {
             if (m_autoAcceptLicenses
                     || askUserAcceptLicense(licenseName, licenses.value(licenseName))) {
                 qCDebug(QInstaller::lcInstallerInstallLog) << "License"
@@ -3491,7 +3600,8 @@ void PackageManagerCorePrivate::commitPendingUnstableComponents()
     if (m_pendingUnstableComponents.isEmpty())
         return;
 
-    for (auto &componentName : m_pendingUnstableComponents.keys()) {
+    for (auto it = m_pendingUnstableComponents.cbegin(); it != m_pendingUnstableComponents.cend(); ++it) {
+        const QString &componentName = it.key();
         Component *const component = m_core->componentByName(componentName);
         if (!component) {
             qCWarning(lcInstallerInstallLog) << "Failure while marking component "

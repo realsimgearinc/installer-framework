@@ -1,30 +1,8 @@
-/****************************************************************************
-**
-** Copyright (C) 2013 Klaralvdalens Datakonsult AB (KDAB)
-** Contact: https://www.qt.io/licensing/
-**
-** This file is part of the Qt Installer Framework.
-**
-** $QT_BEGIN_LICENSE:GPL-EXCEPT$
-** Commercial License Usage
-** Licensees holding valid commercial Qt licenses may use this file in
-** accordance with the commercial license agreement provided with the
-** Software or, alternatively, in accordance with the terms contained in
-** a written agreement between you and The Qt Company. For licensing terms
-** and conditions see https://www.qt.io/terms-conditions. For further
-** information use the contact form at https://www.qt.io/contact-us.
-**
-** GNU General Public License Usage
-** Alternatively, this file may be used under the terms of the GNU
-** General Public License version 3 as published by the Free Software
-** Foundation with exceptions as appearing in the file LICENSE.GPL3-EXCEPT
-** included in the packaging of this file. Please review the following
-** information to ensure the GNU General Public License requirements will
-** be met: https://www.gnu.org/licenses/gpl-3.0.html.
-**
-** $QT_END_LICENSE$
-**
-****************************************************************************/
+/* Copyright C 2013 Klaralvdalens Datakonsult AB KDAB
+ * Copyright (C) 2026 The Qt Company Ltd.
+ *
+ * SPDX-License-Identifier: LicenseRef-Qt-Commercial OR GPL-3.0-only WITH Qt-GPL-exception-1.0
+*/
 
 #include "filedownloaderfactory.h"
 #include "filedownloader_p.h"
@@ -63,7 +41,6 @@ FileDownloaderFactory::FileDownloaderFactory()
     registerFileDownloader<LocalFileDownloader>( QLatin1String("file"));
     registerFileDownloader<HttpDownloader>(QLatin1String("ftp"));
     registerFileDownloader<HttpDownloader>(QLatin1String("http"));
-    registerFileDownloader<ResourceFileDownloader >(QLatin1String("resource"));
 
 #ifndef QT_NO_SSL
     if (QSslSocket::supportsSsl())
@@ -72,23 +49,6 @@ FileDownloaderFactory::FileDownloaderFactory()
         qCWarning(QInstaller::lcInstallerInstallLog) << "Cannot register file downloader for https protocol: QSslSocket::supportsSsl() returns false";
 #endif
 
-    d->m_followRedirects = false;
-}
-
-/*!
-    Returns whether redirects should be followed.
-*/
-bool FileDownloaderFactory::followRedirects()
-{
-    return FileDownloaderFactory::instance().d->m_followRedirects;
-}
-
-/*!
-    Determines that redirects should be followed if \a val is \c true.
-*/
-void FileDownloaderFactory::setFollowRedirects(bool val)
-{
-    FileDownloaderFactory::instance().d->m_followRedirects = val;
 }
 
 /*!
@@ -98,22 +58,6 @@ void FileDownloaderFactory::setProxyFactory(FileDownloaderProxyFactory *factory)
 {
     delete FileDownloaderFactory::instance().d->m_factory;
     FileDownloaderFactory::instance().d->m_factory = factory;
-}
-
-/*!
-    Returns \c true if SSL errors should be ignored.
-*/
-bool FileDownloaderFactory::ignoreSslErrors()
-{
-    return FileDownloaderFactory::instance().d->m_ignoreSslErrors;
-}
-
-/*!
-    Determines that SSL errors should be ignored if \a ignore is \c true.
-*/
-void FileDownloaderFactory::setIgnoreSslErrors(bool ignore)
-{
-    FileDownloaderFactory::instance().d->m_ignoreSslErrors = ignore;
 }
 
 /*!
@@ -150,13 +94,10 @@ bool FileDownloaderFactory::isSupportedScheme(const QString &scheme)
 */
 FileDownloader *FileDownloaderFactory::create(const QString &scheme, QObject *parent) const
 {
-    FileDownloader *downloader =
-        GenericFactory<FileDownloader, QString, QObject*>::create(scheme, parent);
-    if (downloader != 0) {
-        downloader->setFollowRedirects(d->m_followRedirects);
-        downloader->setIgnoreSslErrors(d->m_ignoreSslErrors);
-        if (d->m_factory)
-            downloader->setProxyFactory(d->m_factory->clone());
+    FileDownloader *downloader = GenericFactory<FileDownloader, QString, QObject*>::create(scheme, parent);
+    if (downloader && d->m_factory) {
+        downloader->setScheme(scheme);
+        downloader->setProxyFactory(d->m_factory->clone());
     }
     return downloader;
 }
