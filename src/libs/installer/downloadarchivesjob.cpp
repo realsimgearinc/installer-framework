@@ -127,8 +127,10 @@ void DownloadArchivesJob::timerEvent(QTimerEvent *event)
                 emit downloadStatusChanged(tr("Redownloading packages due to previous verification errors."));
             return;
         }
-        if (totalAmount() > 0)
+        if (totalAmount() > 0) {
+            emit downloadedBytesChanged(processedAmount(), totalAmount());
             emit progressChanged(double(processedAmount()) / double(totalAmount()));
+        }
 
         onDownloadStatusChanged(currentDownloaded);
     }
@@ -223,6 +225,8 @@ void DownloadArchivesJob::registerFile(const FileTaskItem &item)
     BinaryFormatEngineHandler::instance()->registerResource(item.value(TaskRole::Name).toString(), item.target());
 
     emit fileDownloadReady(item.target());
+    emit archiveDownloaded(QFileInfo(item.target()).fileName(),
+        item.value(TaskRole::ComponentName).toString());
 }
 
 void DownloadArchivesJob::fileDownloaded(const QString &fileName, const QString &componentName)

@@ -267,6 +267,9 @@ int main(int argc, char *argv[])
             }
         }
 
+        QInstaller::LoggingHandler::instance().setProgressOutputEnabled(
+            parser.isSet(CommandLineOptions::scProgressXmlLong));
+
         const QStringList unknownOptionNames = parser.unknownOptionNames();
         if (!unknownOptionNames.isEmpty()) {
             const QString options = unknownOptionNames.join(QLatin1String(", "));

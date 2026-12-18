@@ -182,6 +182,7 @@ static const QLatin1String scVerboseShort("d");
 static const QLatin1String scVerboseLong("verbose");
 static const QLatin1String scLoggingRulesShort("g");
 static const QLatin1String scLoggingRulesLong("logging-rules");
+static const QLatin1String scProgressXmlLong("progress-xml");
 
 // Consumer commands
 static const QLatin1String scInstallShort("in");

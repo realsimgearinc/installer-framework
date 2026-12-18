@@ -9,6 +9,7 @@
 
 #include "packagesource.h"
 #include "updatesinfo_p.h"
+#include <QMap>
 #include <QVariant>
 
 namespace KDUpdater {
@@ -17,6 +18,7 @@ class Update
 {
 public:
     QVariant data(const QString &name, const QVariant &defaultValue = QVariant()) const;
+    QMap<QString, QString> customData() const;
 
     QInstaller::PackageSource packageSource() const {return m_packageSource; }
 

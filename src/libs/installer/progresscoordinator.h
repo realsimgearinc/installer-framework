@@ -11,6 +11,9 @@
 #include <QtCore/QHash>
 #include <QtCore/QObject>
 #include <QtCore/QPointer>
+#include <QtCore/QXmlStreamAttributes>
+
+#include <optional>
 
 namespace QInstaller {
 
@@ -28,10 +31,21 @@ class INSTALLER_EXPORT ProgressCoordinator : public QObject
     };
 
 public:
+    enum class Phase {
+        Metadata,
+        Download,
+        Install,
+        Uninstall,
+        Rollback
+    };
+
     static ProgressCoordinator *instance();
     ~ProgressCoordinator();
 
     void registerPartProgress(QObject *sender, const char *signal, double partProgressSize);
+
+    void setPhase(Phase phase);
+    void setCurrentComponent(const QString &name);
 
 public slots:
     void reset();
@@ -53,6 +67,10 @@ public slots:
     void printProgressPercentage(int progress);
     void printProgressMessage(const QString &message);
 
+    void setDownloadedBytes(quint64 received, quint64 total);
+    void reportMetadataProgress(int progress);
+    void reportArchiveDownloaded(const QString &fileName, const QString &componentDisplayName);
+
 signals:
     void detailTextChanged(const QString &text);
     void detailTextResetNeeded();
@@ -64,6 +82,8 @@ protected:
 private:
     double allPendingCalculatedPartPercentages(const QString &excludeKeyObject = QString());
     void disconnectAllSenders();
+    void reportProgress();
+    void printProgress(const QXmlStreamAttributes &attributes);
 
 private:
     QHash<QString, double> m_senderPendingCalculatedPercentageHash;
@@ -76,6 +96,11 @@ private:
     int m_reservedPercentage;
     bool m_undoMode;
     double m_reachedPercentageBeforeUndo;
+    std::optional<Phase> m_phase;
+    QString m_currentComponent;
+    quint64 m_downloadedBytes;
+    quint64 m_downloadTotalBytes;
+    QXmlStreamAttributes m_lastPrintedProgress;
 };
 
 } //namespace QInstaller
