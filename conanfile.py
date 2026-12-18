@@ -6,7 +6,7 @@ required_conan_version = ">=2.28.0"
 
 class QtInstallerFrameworkConan(ConanFile):
     name = "installer-framework"
-    version = "4.11.0"
+    version = "4.11.1"
     package_type = "application"
     settings = "os", "arch", "compiler", "build_type"
 

@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.21)
 
-project(QtInstallerFramework VERSION 4.11.0 LANGUAGES C CXX)
+project(QtInstallerFramework VERSION 4.11.1 LANGUAGES C CXX)
 
 set(IFW_REQUIRED_QT_VERSION 6.11.1)
 set(IFW_REPOSITORY_FORMAT_VERSION 1.0.0)
