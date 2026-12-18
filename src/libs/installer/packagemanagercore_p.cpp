@@ -2435,6 +2435,7 @@ void PackageManagerCorePrivate::unpackComponents(const QList<Component *> &compo
     OperationList unpackOperations;
     bool becameAdmin = false;
 
+    ProgressCoordinator::instance()->setPhase(ProgressCoordinator::Phase::Install);
     ProgressCoordinator::instance()->emitLabelAndDetailTextChanged(QLatin1Char('\n')
         + tr("Preparing to unpack components..."));
 
@@ -2581,9 +2582,12 @@ void PackageManagerCorePrivate::installComponent(Component *component, double pr
     // show only components which do something, MinimumProgress is only for progress calculation safeness
     bool showDetailsLog = false;
     if (opCount > 1 || (opCount == 1 && operations.at(0)->name() != QLatin1String("MinimumProgress"))) {
+        ProgressCoordinator::instance()->setCurrentComponent(component->name());
         ProgressCoordinator::instance()->emitLabelAndDetailTextChanged(QLatin1Char('\n')
             + tr("Installing component %1").arg(component->displayName()));
         showDetailsLog = true;
+    } else {
+        ProgressCoordinator::instance()->setCurrentComponent(QString());
     }
 
     foreach (Operation *operation, operations) {
@@ -2934,6 +2938,7 @@ void PackageManagerCorePrivate::unregisterMaintenanceTool()
 void PackageManagerCorePrivate::runUndoOperations(const OperationList &undoOperations,
     double progressSize, bool deleteOperation)
 {
+    ProgressCoordinator::instance()->setPhase(ProgressCoordinator::Phase::Uninstall);
     try {
         const int operationsCount = undoOperations.size();
         int rolledBackOperations = 0;
@@ -3422,6 +3427,7 @@ void PackageManagerCorePrivate::unpackAndInstallComponents(const QList<Component
         ProgressCoordinator::instance()->emitAdditionalProgressStatus(tr("%1 of %2 components installed.")
             .arg(QString::number(installedComponents), QString::number(componentsToInstallCount)));
     }
+    ProgressCoordinator::instance()->setCurrentComponent(QString());
     ProgressCoordinator::instance()->emitAdditionalProgressStatus(tr("All components installed."));
 }
 

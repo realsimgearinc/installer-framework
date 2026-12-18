@@ -14,6 +14,7 @@
 #include <QTextStream>
 #include <QBuffer>
 #include <QMutex>
+#include <QXmlStreamAttributes>
 
 namespace QInstaller {
 
@@ -42,10 +43,14 @@ public:
     VerbosityLevel verboseLevel() const;
     bool outputRedirected() const;
 
+    void setProgressOutputEnabled(bool enabled);
+    bool progressOutputEnabled() const;
+
     void printUpdateInformation(const QList<Component *> &components) const;
     void printLocalPackageInformation(const QList<KDUpdater::LocalPackage> &packages) const;
     void printPackageInformation(const PackagesList &matchedPackages, const LocalPackagesMap &installedPackages) const;
     void printAliasInformation(const QList<ComponentAlias *> &aliases);
+    void printProgressInformation(const QString &elementName, const QXmlStreamAttributes &attributes);
 
     friend VerbosityLevel &operator++(VerbosityLevel &level, int);
     friend VerbosityLevel &operator--(VerbosityLevel &level, int);
@@ -59,6 +64,7 @@ private:
 private:
     VerbosityLevel m_verbLevel;
     bool m_outputRedirected;
+    bool m_progressOutputEnabled;
 
     QMutex m_mutex;
 };

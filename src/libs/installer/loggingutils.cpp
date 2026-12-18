@@ -90,6 +90,7 @@ public:
 LoggingHandler::LoggingHandler()
     : m_verbLevel(VerbosityLevel::Silent)
     , m_outputRedirected(false)
+    , m_progressOutputEnabled(false)
 {
 #if defined(Q_OS_UNIX)
     m_outputRedirected = !isatty(fileno(stdout));
@@ -226,6 +227,16 @@ LoggingHandler::VerbosityLevel LoggingHandler::verboseLevel() const
 bool LoggingHandler::outputRedirected() const
 {
     return m_outputRedirected;
+}
+
+void LoggingHandler::setProgressOutputEnabled(bool enabled)
+{
+    m_progressOutputEnabled = enabled;
+}
+
+bool LoggingHandler::progressOutputEnabled() const
+{
+    return m_progressOutputEnabled;
 }
 
 /*!
@@ -391,6 +402,21 @@ void LoggingHandler::printAliasInformation(const QList<ComponentAlias *> &aliase
     }
 
     std::cout << qPrintable(output);
+}
+
+void LoggingHandler::printProgressInformation(const QString &elementName, const QXmlStreamAttributes &attributes)
+{
+    if (!progressOutputEnabled())
+        return;
+
+    QString output;
+    QXmlStreamWriter stream(&output);
+    stream.writeStartElement(elementName);
+    stream.writeAttributes(attributes);
+    stream.writeEndElement();
+
+    QMutexLocker _(&m_mutex);
+    std::cout << qPrintable(output) << std::endl;
 }
 
 /*!
