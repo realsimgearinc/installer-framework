@@ -856,6 +856,7 @@ int PackageManagerCore::downloadNeededArchives(double partProgressSize)
     if (archivesToDownload.isEmpty())
         return 0;
 
+    ProgressCoordinator::instance()->setPhase(ProgressCoordinator::Phase::Download);
     ProgressCoordinator::instance()->emitLabelAndDetailTextChanged(QLatin1Char('\n')
         + tr("Downloading packages..."));
 
@@ -868,6 +869,10 @@ int PackageManagerCore::downloadNeededArchives(double partProgressSize)
             ProgressCoordinator::instance(), &ProgressCoordinator::emitDetailTextChanged);
     connect(&archivesJob, &DownloadArchivesJob::downloadStatusChanged,
             ProgressCoordinator::instance(), &ProgressCoordinator::additionalProgressStatusChanged);
+    connect(&archivesJob, &DownloadArchivesJob::downloadedBytesChanged,
+            ProgressCoordinator::instance(), &ProgressCoordinator::setDownloadedBytes);
+    connect(&archivesJob, &DownloadArchivesJob::archiveDownloaded,
+            ProgressCoordinator::instance(), &ProgressCoordinator::reportArchiveDownloaded);
 
     connect(&archivesJob, &DownloadArchivesJob::fileDownloadReady,
             d, &PackageManagerCorePrivate::addPathForDeletion);
@@ -935,6 +940,7 @@ void PackageManagerCore::rollBackInstallation()
 {
     emit titleMessageChanged(tr("Canceling the Installer"));
 
+    ProgressCoordinator::instance()->setPhase(ProgressCoordinator::Phase::Rollback);
     // this unregisters all operation progressChanged connected
     ProgressCoordinator::instance()->setUndoMode();
     const int progressOperationCount = d->countProgressOperations(d->m_performedOperationsCurrentSession);
@@ -1346,6 +1352,8 @@ PackageManagerCore::PackageManagerCore(qint64 magicmaker, const QList<OperationB
     }
     connect(this, &PackageManagerCore::metaJobProgress,
             ProgressCoordinator::instance(), &ProgressCoordinator::printProgressPercentage);
+    connect(this, &PackageManagerCore::metaJobProgress,
+            ProgressCoordinator::instance(), &ProgressCoordinator::reportMetadataProgress);
     connect(this, &PackageManagerCore::metaJobInfoMessage,
             ProgressCoordinator::instance(), &ProgressCoordinator::printProgressMessage);
 }

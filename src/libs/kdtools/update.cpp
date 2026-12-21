@@ -6,7 +6,53 @@
 
 #include "update.h"
 
+#include "constants.h"
+
+#include <QSet>
+
 using namespace KDUpdater;
+
+namespace {
+
+const QSet<QString> &standardElements()
+{
+    static const QSet<QString> elements = {
+        QInstaller::scName,
+        QInstaller::scDisplayName,
+        QInstaller::scDescription,
+        QInstaller::scVersion,
+        QInstaller::scInheritVersion,
+        QInstaller::scReleaseDate,
+        QInstaller::scDefault,
+        QInstaller::scVirtual,
+        QInstaller::scDependencies,
+        QInstaller::scAutoDependOn,
+        QInstaller::scSortingPriority,
+        QInstaller::scUpdateText,
+        QInstaller::scEssential,
+        QInstaller::scForcedInstallation,
+        QInstaller::scForcedUpdate,
+        QInstaller::scReplaces,
+        QInstaller::scDownloadableArchives,
+        QInstaller::scRequiresAdminRights,
+        QInstaller::scCheckable,
+        QInstaller::scExpandedByDefault,
+        QInstaller::scNewComponent,
+        QInstaller::scUserInterfaces,
+        QInstaller::scTranslations,
+        QInstaller::scScriptTag,
+        QInstaller::scLicenses,
+        QInstaller::scOperations,
+        QInstaller::scTreeName,
+        QInstaller::scCompressedSize,
+        QInstaller::scUncompressedSize,
+        QInstaller::scSHA1,
+        QInstaller::scContentSha1
+    };
+    return elements;
+}
+
+}
 
 /*!
    \inmodule kdupdater
@@ -42,4 +88,14 @@ Update::Update(const QInstaller::PackageSource &packageSource, const UpdateInfo 
 QVariant Update::data(const QString &name, const QVariant &defaultValue) const
 {
     return m_updateInfo.data.value(name, defaultValue);
+}
+
+QMap<QString, QString> Update::customData() const
+{
+    QMap<QString, QString> result;
+    for (const auto &[key, value] : m_updateInfo.data.asKeyValueRange()) {
+        if (value.typeId() == QMetaType::QString && !standardElements().contains(key))
+            result.insert(key, value.toString());
+    }
+    return result;
 }

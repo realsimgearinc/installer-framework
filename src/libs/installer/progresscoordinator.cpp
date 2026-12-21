@@ -23,6 +23,31 @@ hashValue qHash(QPointer<QObject> key)
 }
 QT_END_NAMESPACE
 
+static QString phaseName(ProgressCoordinator::Phase phase)
+{
+    switch (phase) {
+    case ProgressCoordinator::Phase::Metadata:
+        return QLatin1String("metadata");
+    case ProgressCoordinator::Phase::Download:
+        return QLatin1String("download");
+    case ProgressCoordinator::Phase::Install:
+        return QLatin1String("install");
+    case ProgressCoordinator::Phase::Uninstall:
+        return QLatin1String("uninstall");
+    case ProgressCoordinator::Phase::Rollback:
+        return QLatin1String("rollback");
+    }
+    Q_UNREACHABLE_RETURN(QString());
+}
+
+static QXmlStreamAttributes progressAttributes(ProgressCoordinator::Phase phase, int percent)
+{
+    QXmlStreamAttributes attributes;
+    attributes.append(QLatin1String("phase"), phaseName(phase));
+    attributes.append(QLatin1String("percent"), QString::number(percent));
+    return attributes;
+}
+
 ProgressCoordinator::ProgressCoordinator(QObject *parent)
     : QObject(parent)
     , m_currentCompletePercentage(0)
@@ -31,6 +56,8 @@ ProgressCoordinator::ProgressCoordinator(QObject *parent)
     , m_reservedPercentage(0)
     , m_undoMode(false)
     , m_reachedPercentageBeforeUndo(0)
+    , m_downloadedBytes(0)
+    , m_downloadTotalBytes(0)
 {
     // it has to be in the main thread to be able refresh the ui with processEvents
     Q_ASSERT(thread() == qApp->thread());
@@ -62,7 +89,76 @@ void ProgressCoordinator::reset()
     m_reservedPercentage = 0;
     m_undoMode = false;
     m_reachedPercentageBeforeUndo = 0;
+    m_phase.reset();
+    m_currentComponent.clear();
+    m_downloadedBytes = 0;
+    m_downloadTotalBytes = 0;
+    m_lastPrintedProgress.clear();
     emit detailTextResetNeeded();
+}
+
+void ProgressCoordinator::setPhase(Phase phase)
+{
+    m_phase = phase;
+    m_currentComponent.clear();
+    m_downloadedBytes = 0;
+    m_downloadTotalBytes = 0;
+    reportProgress();
+}
+
+void ProgressCoordinator::setCurrentComponent(const QString &name)
+{
+    m_currentComponent = name;
+    reportProgress();
+}
+
+void ProgressCoordinator::setDownloadedBytes(quint64 received, quint64 total)
+{
+    m_downloadedBytes = received;
+    m_downloadTotalBytes = total;
+}
+
+void ProgressCoordinator::reportMetadataProgress(int progress)
+{
+    if (LoggingHandler::instance().progressOutputEnabled())
+        printProgress(progressAttributes(Phase::Metadata, progress));
+}
+
+void ProgressCoordinator::reportArchiveDownloaded(const QString &fileName,
+    const QString &componentDisplayName)
+{
+    if (!LoggingHandler::instance().progressOutputEnabled())
+        return;
+
+    QXmlStreamAttributes attributes;
+    attributes.append(QLatin1String("name"), fileName);
+    attributes.append(QLatin1String("componentDisplayName"), componentDisplayName);
+    attributes.append(QLatin1String("state"), QLatin1String("downloaded"));
+    LoggingHandler::instance().printProgressInformation(QLatin1String("archive"), attributes);
+}
+
+void ProgressCoordinator::reportProgress()
+{
+    if (!m_phase || !LoggingHandler::instance().progressOutputEnabled())
+        return;
+
+    QXmlStreamAttributes attributes = progressAttributes(*m_phase, progressInPercentage());
+    if (!m_currentComponent.isEmpty())
+        attributes.append(QLatin1String("component"), m_currentComponent);
+    if (m_downloadTotalBytes > 0) {
+        attributes.append(QLatin1String("bytesReceived"), QString::number(m_downloadedBytes));
+        attributes.append(QLatin1String("bytesTotal"), QString::number(m_downloadTotalBytes));
+    }
+    printProgress(attributes);
+}
+
+void ProgressCoordinator::printProgress(const QXmlStreamAttributes &attributes)
+{
+    if (attributes == m_lastPrintedProgress)
+        return;
+
+    m_lastPrintedProgress = attributes;
+    LoggingHandler::instance().printProgressInformation(QLatin1String("progress"), attributes);
 }
 
 void ProgressCoordinator::registerPartProgress(QObject *sender, const char *signal, double partProgressSize)
@@ -185,6 +281,7 @@ void ProgressCoordinator::partProgressChanged(double fraction)
         }
     } //if (m_undoMode)
     printProgressPercentage(progressInPercentage());
+    reportProgress();
 }
 
 
@@ -240,6 +337,7 @@ void ProgressCoordinator::setLabelText(const QString &text)
     // when the label text is changed
     printProgressMessage(text);
     printProgressPercentage(progressInPercentage());
+    reportProgress();
 }
 
 /*!
@@ -255,6 +353,7 @@ void ProgressCoordinator::emitDetailTextChanged(const QString &text)
     emit detailTextChanged(text);
     printProgressMessage(text);
     printProgressPercentage(progressInPercentage());
+    reportProgress();
 }
 
 void ProgressCoordinator::emitLabelAndDetailTextChanged(const QString &text)

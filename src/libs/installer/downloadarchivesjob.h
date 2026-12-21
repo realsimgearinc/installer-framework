@@ -37,6 +37,8 @@ Q_SIGNALS:
     void progressChanged(double progress);
     void outputTextChanged(const QString &progress);
     void downloadStatusChanged(const QString &status);
+    void downloadedBytesChanged(quint64 received, quint64 total);
+    void archiveDownloaded(const QString &fileName, const QString &componentDisplayName);
 
     void hashDownloadReady(const QString &localPath);
     void fileDownloadReady(const QString &localPath);

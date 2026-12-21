@@ -90,6 +90,7 @@ public:
 LoggingHandler::LoggingHandler()
     : m_verbLevel(VerbosityLevel::Silent)
     , m_outputRedirected(false)
+    , m_progressOutputEnabled(false)
 {
 #if defined(Q_OS_UNIX)
     m_outputRedirected = !isatty(fileno(stdout));
@@ -228,6 +229,16 @@ bool LoggingHandler::outputRedirected() const
     return m_outputRedirected;
 }
 
+void LoggingHandler::setProgressOutputEnabled(bool enabled)
+{
+    m_progressOutputEnabled = enabled;
+}
+
+bool LoggingHandler::progressOutputEnabled() const
+{
+    return m_progressOutputEnabled;
+}
+
 /*!
     Prints update information from \a components.
 */
@@ -308,34 +319,45 @@ void LoggingHandler::printPackageInformation(const PackagesList &matchedPackages
     foreach (Package *package, matchedPackages) {
         const QString name = package->data(scName).toString();
         stream.writeStartElement(QLatin1String("package"));
-        stream.writeAttribute(QLatin1String("name"), name);
-        stream.writeAttribute(QLatin1String("displayname"), package->data(scDisplayName).toString());
-        stream.writeAttribute(QLatin1String("version"), package->data(scVersion).toString());
+        QXmlStreamAttributes attributes;
+        attributes.append(QLatin1String("name"), name);
+        attributes.append(QLatin1String("displayname"), package->data(scDisplayName).toString());
+        attributes.append(QLatin1String("version"), package->data(scVersion).toString());
         //Check if package already installed
         if (installedPackages.contains(name))
-            stream.writeAttribute(QLatin1String("installedVersion"), installedPackages.value(name).version);
+            attributes.append(QLatin1String("installedVersion"), installedPackages.value(name).version);
         if (verboseLevel() == VerbosityLevel::Detailed) {
-            stream.writeAttribute(QLatin1String("description"), package->data(scDescription).toString());
-            stream.writeAttribute(QLatin1String("treeName"), package->data(scTreeName).value<QPair<QString, bool>>().first);
-            stream.writeAttribute(QLatin1String("moveChildren"), QVariant(package->data(scTreeName).value<QPair<QString, bool>>().second).toString());
-            stream.writeAttribute(QLatin1String("dependencies"), package->data(scDependencies).toString());
-            stream.writeAttribute(QLatin1String("autoDependencies"), package->data(scAutoDependOn).toString());
-            stream.writeAttribute(QLatin1String("virtual"), package->data(scVirtual).toString());
-            stream.writeAttribute(QLatin1String("forcedInstallation"), package->data(QLatin1String("ForcedInstallation")).toString());
-            stream.writeAttribute(QLatin1String("checkable"), package->data(scCheckable).toString());
-            stream.writeAttribute(QLatin1String("default"), package->data(scDefault).toString());
-            stream.writeAttribute(QLatin1String("essential"), package->data(scEssential).toString());
-            stream.writeAttribute(QLatin1String("forcedUpdate"), package->data(scForcedUpdate).toString());
-            stream.writeAttribute(QLatin1String("compressedsize"), package->data(QLatin1String("CompressedSize")).toString());
-            stream.writeAttribute(QLatin1String("uncompressedsize"), package->data(QLatin1String("UncompressedSize")).toString());
-            stream.writeAttribute(QLatin1String("releaseDate"), package->data(scReleaseDate).toString());
-            stream.writeAttribute(QLatin1String("downloadableArchives"), package->data(scDownloadableArchives).toString());
-            stream.writeAttribute(QLatin1String("licenses"), package->data(QLatin1String("Licenses")).toString());
-            stream.writeAttribute(QLatin1String("script"), package->data(scScript).toString());
-            stream.writeAttribute(QLatin1String("sortingPriority"), package->data(scSortingPriority).toString());
-            stream.writeAttribute(QLatin1String("replaces"), package->data(scReplaces).toString());
-            stream.writeAttribute(QLatin1String("requiresAdminRights"), package->data(scRequiresAdminRights).toString());
+            attributes.append(QLatin1String("description"), package->data(scDescription).toString());
+            attributes.append(QLatin1String("treeName"), package->data(scTreeName).value<QPair<QString, bool>>().first);
+            attributes.append(QLatin1String("moveChildren"), QVariant(package->data(scTreeName).value<QPair<QString, bool>>().second).toString());
+            attributes.append(QLatin1String("dependencies"), package->data(scDependencies).toString());
+            attributes.append(QLatin1String("autoDependencies"), package->data(scAutoDependOn).toString());
+            attributes.append(QLatin1String("virtual"), package->data(scVirtual).toString());
+            attributes.append(QLatin1String("forcedInstallation"), package->data(QLatin1String("ForcedInstallation")).toString());
+            attributes.append(QLatin1String("checkable"), package->data(scCheckable).toString());
+            attributes.append(QLatin1String("default"), package->data(scDefault).toString());
+            attributes.append(QLatin1String("essential"), package->data(scEssential).toString());
+            attributes.append(QLatin1String("forcedUpdate"), package->data(scForcedUpdate).toString());
+            attributes.append(QLatin1String("compressedsize"), package->data(QLatin1String("CompressedSize")).toString());
+            attributes.append(QLatin1String("uncompressedsize"), package->data(QLatin1String("UncompressedSize")).toString());
+            attributes.append(QLatin1String("releaseDate"), package->data(scReleaseDate).toString());
+            attributes.append(QLatin1String("downloadableArchives"), package->data(scDownloadableArchives).toString());
+            attributes.append(QLatin1String("licenses"), package->data(QLatin1String("Licenses")).toString());
+            attributes.append(QLatin1String("script"), package->data(scScript).toString());
+            attributes.append(QLatin1String("sortingPriority"), package->data(scSortingPriority).toString());
+            attributes.append(QLatin1String("replaces"), package->data(scReplaces).toString());
+            attributes.append(QLatin1String("requiresAdminRights"), package->data(scRequiresAdminRights).toString());
         }
+        const QMap<QString, QString> customData = package->customData();
+        for (const auto &[key, value] : customData.asKeyValueRange()) {
+            if (attributes.hasAttribute(key)) {
+                qCWarning(QInstaller::lcInstallerInstallLog) << "Cannot print element" << key
+                    << "of package" << name << "because an attribute with that name exists.";
+                continue;
+            }
+            attributes.append(key, value);
+        }
+        stream.writeAttributes(attributes);
         stream.writeEndElement();
     }
     stream.writeEndElement();
@@ -380,6 +402,21 @@ void LoggingHandler::printAliasInformation(const QList<ComponentAlias *> &aliase
     }
 
     std::cout << qPrintable(output);
+}
+
+void LoggingHandler::printProgressInformation(const QString &elementName, const QXmlStreamAttributes &attributes)
+{
+    if (!progressOutputEnabled())
+        return;
+
+    QString output;
+    QXmlStreamWriter stream(&output);
+    stream.writeStartElement(elementName);
+    stream.writeAttributes(attributes);
+    stream.writeEndElement();
+
+    QMutexLocker _(&m_mutex);
+    std::cout << qPrintable(output) << std::endl;
 }
 
 /*!

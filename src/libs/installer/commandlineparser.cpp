@@ -72,6 +72,8 @@ CommandLineParser::CommandLineParser()
                       "category: ifw.*=false, ifw.category=true. The following logging categories "
                       "are available:\n") + QInstaller::loggingCategories().join(QLatin1Char('\n')),
         QLatin1String("rules")));
+    addOption(QCommandLineOption(QStringList() << CommandLineOptions::scProgressXmlLong,
+        QLatin1String("Enables logging of the download and install progress")));
 
     // Repository management options
     addOption(QCommandLineOption(QStringList()
